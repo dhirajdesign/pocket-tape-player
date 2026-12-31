@@ -6,6 +6,8 @@ Songs stay in the browser on your device. Nothing is uploaded.
 
 The color fields are painted in code from each song, so no two libraries look the same.
 
+Features: songs, playlists, albums, favorites, shuffle, repeat, lock screen controls and two themes. Photos added to the Sathya Sai Baba theme also stay on the device.
+
 After changing any file, bump `VERSION` in `sw.js` so installed copies update.
 
 Font: Instrument Sans, under the SIL Open Font License.
