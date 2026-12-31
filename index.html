@@ -94,11 +94,13 @@ ul{list-style:none;margin:0;padding:0}
 .who.long h2{font-size:22px}
 .who p{margin:4px 0 0;font-size:17px;color:var(--soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .time{display:flex;justify-content:space-between;font-size:13px;color:var(--soft);font-variant-numeric:tabular-nums;margin-top:-8px}
-input[type=range]{appearance:none;-webkit-appearance:none;display:block;width:100%;height:44px;margin:10px 0 0;background:none;cursor:pointer;--p:0%}
+input[type=range]{appearance:none;-webkit-appearance:none;display:block;width:100%;height:44px;margin:0;background:none;cursor:pointer;--p:0%}
 input[type=range]::-webkit-slider-runnable-track{height:4px;border-radius:2px;background:linear-gradient(90deg,var(--cream) var(--p),#fff3e04d var(--p))}
 input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:14px;margin-top:-5px;border-radius:50%;background:var(--cream)}
 input[type=range]::-moz-range-track{height:4px;border-radius:2px;background:linear-gradient(90deg,var(--cream) var(--p),#fff3e04d var(--p))}
 input[type=range]::-moz-range-thumb{width:14px;height:14px;border:0;border-radius:50%;background:var(--cream)}
+.track{position:relative;margin-top:10px}.track i{position:absolute;inset:-4px -14px;touch-action:none;cursor:pointer}
+.track.on input::-webkit-slider-thumb{transform:scale(1.5)}
 .ctl{display:flex;justify-content:space-between;align-items:center;margin:10px -12px 0}
 .ctl .ic{position:relative}
 .ctl .skip svg{width:30px;height:30px}
@@ -129,6 +131,8 @@ dialog input{display:block;width:100%;height:48px;border:0;border-radius:12px;ba
 <symbol id="pause" viewBox="0 0 24 24"><rect x="6" y="4.500" width="3.600" height="15" rx=".8"/><rect x="14.400" y="4.500" width="3.600" height="15" rx=".8"/></symbol>
 <symbol id="next" viewBox="0 0 24 24"><path d="M5 5.500v13L15.500 12z"/><path d="M19 5.500v13" fill="none" stroke-width="2.200"/></symbol>
 <symbol id="prevI" viewBox="0 0 24 24"><path d="M19 5.500v13L8.500 12z"/><path d="M5 5.500v13" fill="none" stroke-width="2.200"/></symbol>
+<symbol id="b10" viewBox="0 0 24 24"><path d="M4.500 8.500A8.800 8.800 0 1 1 3.200 13M4 3.800v4.900h4.900" fill="none" stroke-width="1.700"/><text x="12.300" y="16" text-anchor="middle" font-size="7.600" font-weight="600" stroke="none" fill="currentColor">10</text></symbol>
+<symbol id="f10" viewBox="0 0 24 24"><path d="M19.500 8.500A8.800 8.800 0 1 0 20.800 13M20 3.800v4.900h-4.900" fill="none" stroke-width="1.700"/><text x="11.700" y="16" text-anchor="middle" font-size="7.600" font-weight="600" stroke="none" fill="currentColor">10</text></symbol>
 <symbol id="shuf" viewBox="0 0 24 24"><path d="M3 17.500h3.200c1.300 0 2.500-.7 3.200-1.800l4.200-6.900c.7-1.100 1.900-1.800 3.200-1.800H21M18 4l3 3-3 3M3 7h3.200c1.300 0 2.500.7 3.200 1.800l.5.8M13.200 14.900l.4.700c.7 1.200 1.900 1.900 3.200 1.900H21M18 14.500l3 3-3 3"/></symbol>
 <symbol id="rep" viewBox="0 0 24 24"><path d="M17 3l3.500 3.500L17 10M3.500 11.500v-1a4 4 0 0 1 4-4h13M7 21l-3.500-3.500L7 14M20.500 12.500v1a4 4 0 0 1-4 4h-13"/></symbol>
 <symbol id="heart" viewBox="0 0 24 24"><path d="M12 20S3.500 15 3.500 9.200A4.700 4.700 0 0 1 12 6.500a4.700 4.700 0 0 1 8.500 2.700C20.500 15 12 20 12 20z"/></symbol>
@@ -158,7 +162,7 @@ dialog input{display:block;width:100%;height:48px;border:0;border-radius:12px;ba
 <div class="nav" id="grab"><button class="ic" id="close" aria-label="Back to library"><svg><use href="#down"/></svg></button><span><button class="ic" id="love" aria-label="Favorite" aria-pressed="false"><svg><use href="#heart"/></svg></button><button class="ic" id="info" aria-label="Song details"><svg><use href="#more"/></svg></button></span></div>
 <div class="space" id="space"></div>
 <div class="pane"><div class="who" id="who"><img id="cover" alt="" hidden><div><h2 id="title"></h2><p id="artist"></p></div></div>
-<input type="range" id="seek" min="0" max="1000" value="0" disabled aria-label="Position in song"><div class="time"><span id="now">0:00</span><span id="end">0:00</span></div>
+<div class="track" id="track"><input type="range" id="seek" min="0" max="1000" value="0" disabled aria-label="Position in song"><i aria-hidden="true"></i></div><div class="time"><span id="now">0:00</span><span id="end">0:00</span></div>
 <div class="ctl"><button class="ic" id="shuffle" aria-pressed="false" aria-label="Shuffle"><svg><use href="#shuf"/></svg></button><button class="ic skip" id="prev" aria-label="Previous song"><svg class="f"><use href="#prevI"/></svg></button><button class="ic pp" aria-label="Play"><svg class="f"><use href="#play"/></svg></button><button class="ic skip" id="nextb" aria-label="Next song"><svg class="f"><use href="#next"/></svg></button><button class="ic" id="repeat" aria-pressed="false" aria-label="Repeat off"><svg><use href="#rep"/></svg><b></b></button></div></div>
 </section>
 <div id="toast" role="status" hidden><p></p><button hidden>Undo</button></div>
@@ -330,7 +334,7 @@ function draw(){
   for(const b of document.querySelectorAll('.pp,#prev,#nextb,#shuffle,#repeat'))b.disabled=!songs.length;
 }
 function face(){
-  const s=cur;hang(s?s.id:'empty');
+  const s=cur;if(!document.hidden)hang(s?s.id:'empty');
   $('mini').hidden=!s;if(!s)sheet(false);
   $('title').textContent=s?s.title:'Nothing playing';
   $('artist').textContent=s?[s.artist,s.album].filter(Boolean).join(', ')||'Unknown artist':'Add a song to start';
@@ -339,7 +343,7 @@ function face(){
   if(s){$('mArt').src=art(s);$('mT').textContent=s.title;$('mA').textContent=s.artist||'Unknown artist'}
   $('seek').disabled=$('love').disabled=$('info').disabled=!s;
   $('love').setAttribute('aria-pressed',!!s?.fav);$('love').firstElementChild.classList.toggle('f',!!s?.fav);
-  if('mediaSession'in navigator&&s)try{navigator.mediaSession.metadata=new MediaMetadata({title:s.title,artist:s.artist,album:s.album,artwork:[{src:s.art||Paint.poster(s.id,400,400),sizes:'400x400',type:'image/jpeg'}]})}catch{}
+  if(s)label(s);
 }
 function clock(){
   const d=real&&isFinite(au.duration)?au.duration:cur?.dur||0,t=real?(resumeAt||au.currentTime):0,p=d?Math.min(1,t/d):0;
@@ -365,6 +369,8 @@ for(const z of[$('grab'),$('space')]){
   z.addEventListener('pointermove',e=>{if(y0===null)return;dy=Math.max(0,e.clientY-y0);n.style.transform=`translateY(${dy}px)`});
   for(const k of['pointerup','pointercancel'])z.addEventListener(k,()=>{if(y0===null)return;y0=null;n.classList.remove('drag');if(dy>90)sheet(false);else n.style.transform=''})}}
 function modes(){
+  const one=queue.length<2;
+  for(const[b,i,l]of[['prev',one?'b10':'prevI',one?'Back 10 seconds':'Previous song'],['nextb',one?'f10':'next',one?'Forward 10 seconds':'Next song'],['barN',one?'f10':'next',one?'Forward 10 seconds':'Next song']]){$(b).setAttribute('aria-label',l);$(b).querySelector('use').setAttribute('href','#'+i)}
   $('shuffle').setAttribute('aria-pressed',shuffle);$('repeat').setAttribute('aria-pressed',repeat>0);
   $('repeat').setAttribute('aria-label',['Repeat off','Repeat all songs','Repeat this song'][repeat]);$('repeat').lastElementChild.textContent=repeat===2?'1':'';
 }
@@ -372,18 +378,44 @@ function modes(){
 // ---- playback
 const makeUrl=async id=>{const d=await getData(id);if(!d)throw new Error('missing');return URL.createObjectURL(new Blob([d.buf],{type:d.type}))};
 function mix(ids,first){const a=ids.filter(i=>i!==first);for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return first?[first,...a]:a}
-function setQueue(){const ids=shown().map(s=>s.id),all=cur&&!ids.includes(cur.id)?[cur.id,...ids]:ids;queue=shuffle?mix(all,cur?.id):all;prep()}
+function setQueue(){const ids=shown().map(s=>s.id),all=cur&&!ids.includes(cur.id)?[cur.id,...ids]:ids;const n=queue.length>1;queue=shuffle?mix(all,cur?.id):all;if(n!==queue.length>1){armed=false;if(real&&!au.paused)arm()}modes();prep()}
 function peek(step){const i=queue.indexOf(cur?.id)+step;if(i>=0&&i<queue.length)return queue[i];return repeat===1&&queue.length?queue[(i+queue.length)%queue.length]:null}
-// The next song is read ahead of time so it can start while the phone is locked.
-async function prep(){const id=peek(1);if(ready?.id===id)return;if(ready){URL.revokeObjectURL(ready.url);ready=null}if(!id||id===cur?.id)return;try{const x=await makeUrl(id);if(peek(1)===id&&!ready)ready={id,url:x};else URL.revokeObjectURL(x)}catch{}}
+// What the buttons move to. They go around: next from the last song is the first, and previous from the first is the last.
+function target(step){const n=queue.length;return n>1?queue[(queue.indexOf(cur?.id)+step+n)%n]:null}
+// The songs on either side are read ahead of time so they can start at once while the phone is locked.
+const near=new Map();
+async function prep(){
+  const want=new Set([target(1),target(-1)].filter(i=>i&&i!==cur?.id));
+  for(const[i,x]of near)if(!want.has(i)){URL.revokeObjectURL(x);near.delete(i)}
+  for(const i of want)if(!near.has(i))try{const x=await makeUrl(i);if(near.has(i)||![target(1),target(-1)].includes(i))URL.revokeObjectURL(x);else near.set(i,x)}catch{}
+}
 function unlock(){if(unlocked)return;unlocked=true;if(!real){au.src=SILENT;au.play().catch(()=>{})}}
+/* iPhones close an installed app's audio when a song reaches its end with the screen locked, and won't
+   reopen it. So the audio always loops and never ends. The jump back to 0:00 is caught here instead,
+   and the next song is swapped in during that same event. */
+let moving=false,lastT=0,seekAt=0;
+function jump(t){seekAt=Date.now();lastT=t;au.currentTime=t;pref.set('at',t);clock();place()}
+const stays=()=>repeat===2||(repeat===1&&queue.length<2);
+function finish(){
+  if(stays()){lastT=0;pref.set('at',0);return place()}
+  const id=peek(1);if(id)return load(id,true);
+  au.pause();jump(0);pref.set('at',0);
+}
+function watch(){
+  if(!real||moving||resumeAt)return;const t=au.currentTime,d=au.duration,byHand=Date.now()-seekAt<700;
+  if(!byHand&&!au.paused&&t<1.5&&lastT-t>1)return finish();
+  if(!byHand&&!au.paused&&!stays()&&d>1&&d-t<=.15)return finish();
+  if(!au.seeking)lastT=t;
+}
 async function load(id,go,at=0){
-  const s=byId(id);if(!s)return;const me=++job;let x;
-  cur=s;
-  if(ready?.id===id){x=ready.url;ready=null}
-  else{try{x=await makeUrl(id)}catch{if(me===job){toast(`Couldn’t open “${s.title}”. Add the file again.`);btn()}return}if(me!==job)return URL.revokeObjectURL(x)}
-  const old=url;url=x;real=true;resumeAt=at;au.src=x;if(old)URL.revokeObjectURL(old);
-  if(go)au.play().catch(e=>{if(e.name==='NotAllowedError')toast('Tap play to start.')});
+  const s=byId(id);if(!s)return;const me=++job;let x=near.get(id);
+  cur=s;moving=true;
+  if(x)near.delete(id);
+  else{try{x=await makeUrl(id)}catch{if(me===job){moving=false;toast(`Couldn’t open “${s.title}”. Add the file again.`);btn()}return}if(me!==job)return URL.revokeObjectURL(x)}
+  const old=url;url=x;if(real&&!au.paused)au.pause();
+  real=true;resumeAt=at;lastT=at;seekAt=Date.now();au.loop=true;au.src=x;moving=false;
+  if(go)au.play().catch(e=>{if(e.name==='NotAllowedError'){if(!document.hidden)toast('Tap play to start.');btn()}});
+  if(old)URL.revokeObjectURL(old);
   pref.set('last',id);pref.set('at',at);face();clock();btn();mark();prep();
 }
 function mark(){for(const li of $('list').children){const on=li.dataset.id===cur?.id;li.classList.toggle('cur',on);on?li.firstElementChild.setAttribute('aria-current','true'):li.firstElementChild.removeAttribute('aria-current')}}
@@ -395,20 +427,43 @@ function toggle(){
 }
 function skip(step){
   if(!songs.length)return;unlock();
-  if(step<0&&au.currentTime>3){au.currentTime=0;return clock()}
   if(!queue.length)setQueue();
-  const id=peek(step);
-  if(id)load(id,true);else if(step<0){au.currentTime=0;clock()}else{au.pause();au.currentTime=0;clock()}
+  if(!real)return cur?load(cur.id,true):toggle();
+  if(queue.length<2)return step10(null,step);
+  if(step<0&&au.currentTime>3)return jump(0);
+  const id=target(step);
+  if(id)load(id,true);else jump(0);
 }
-au.addEventListener('ended',()=>{if(!real)return;if(repeat===2||(repeat===1&&queue.length<2)){au.currentTime=0;au.play().catch(()=>{});return}pref.set('at',0);skip(1)});
+au.addEventListener('ended',()=>{if(real&&!moving){if(stays()){jump(0);au.play().catch(()=>{})}else finish()}});
+au.addEventListener('seeking',watch);
 for(const e of['play','pause','playing'])au.addEventListener(e,btn);
-au.addEventListener('pause',()=>real&&pref.set('at',au.currentTime));
+au.addEventListener('pause',()=>{if(real&&!moving&&au.paused){pref.set('at',au.currentTime);armed=false;place()}});
+au.addEventListener('playing',()=>{if(real){arm();place()}});
 au.addEventListener('loadedmetadata',()=>{if(!real||!cur)return;if(resumeAt){au.currentTime=resumeAt;resumeAt=0}
-  if(!cur.dur&&isFinite(au.duration)){cur.dur=au.duration;saveSong(cur).catch(()=>{});draw()}clock()});
-au.addEventListener('timeupdate',()=>{if(!real)return;clock();if(Date.now()-lastSave>5000&&!au.paused){lastSave=Date.now();pref.set('at',au.currentTime);
-  if(navigator.mediaSession?.setPositionState&&isFinite(au.duration))try{navigator.mediaSession.setPositionState({duration:au.duration,position:Math.min(au.currentTime,au.duration),playbackRate:1})}catch{}}});
+  if(!cur.dur&&isFinite(au.duration)){cur.dur=au.duration;saveSong(cur).catch(()=>{});draw()}clock();place()});
+au.addEventListener('timeupdate',()=>{if(!real)return;watch();clock();if(Date.now()-lastSave>5000&&!au.paused){lastSave=Date.now();pref.set('at',au.currentTime);place()}});
 au.addEventListener('error',()=>{if(real&&cur){btn();toast(`This device can’t play “${cur.title}”. MP3, M4A and WAV work best.`)}});
-if('mediaSession'in navigator)for(const[a,f]of[['play',()=>au.paused&&toggle()],['pause',()=>au.pause()],['previoustrack',()=>skip(-1)],['nexttrack',()=>skip(1)],['seekto',d=>{au.currentTime=d.seekTime;clock()}]])try{navigator.mediaSession.setActionHandler(a,f)}catch{}
+// ---- lock screen and Control Center
+const ms=navigator.mediaSession;let armed=false,artUrl='',artOf='';
+const long=()=>isFinite(au.duration)&&au.duration>0?au.duration:cur?.dur||0;
+const step10=(d,way)=>jump(Math.max(0,Math.min(long()-.5,au.currentTime+way*(d?.seekOffset||10))));
+// iPhones ignore buttons set up before a song is playing, so they are set up again each time one starts.
+// With two or more songs they change song. With one song they go back or forward 10 seconds.
+function arm(){
+  if(!ms||armed)return;armed=true;const many=queue.length>1;
+  const acts={play:()=>{if(!real)return toggle();au.play().catch(()=>btn())},pause:()=>au.pause(),
+    seekbackward:many?null:d=>step10(d,-1),seekforward:many?null:d=>step10(d,1),
+    previoustrack:many?()=>skip(-1):null,nexttrack:many?()=>skip(1):null,seekto:d=>jump(d.seekTime)};
+  for(const a in acts)try{ms.setActionHandler(a,null);if(acts[a])ms.setActionHandler(a,acts[a])}catch{}
+}
+function place(){if(ms?.setPositionState&&real&&isFinite(au.duration)&&au.duration>0)try{ms.setPositionState({duration:au.duration,position:Math.max(0,Math.min(resumeAt||au.currentTime,au.duration)),playbackRate:1})}catch{}}
+function label(s){
+  if(!ms)return;const key=s.id+(s.art?.length||0);
+  if(artOf!==key){artOf=key;const old=artUrl,[h,b]=(s.art||Paint.poster(s.id,400,400)).split(','),n=atob(b),u=new Uint8Array(n.length);for(let i=0;i<n.length;i++)u[i]=n.charCodeAt(i);
+    artUrl=URL.createObjectURL(new Blob([u],{type:'image/jpeg'}));if(old)setTimeout(()=>URL.revokeObjectURL(old),4000)}
+  try{ms.metadata=new MediaMetadata({title:s.title,artist:s.artist,album:s.album,artwork:[{src:artUrl,sizes:'400x400',type:'image/jpeg'}]})}catch{}
+}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){face();clock();btn()}});
 try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch{}
 
 // ---- adding files
@@ -444,8 +499,17 @@ for(const b of document.querySelectorAll('.pp'))b.onclick=toggle;
 $('prev').onclick=()=>skip(-1);$('nextb').onclick=$('barN').onclick=()=>skip(1);
 $('shuffle').onclick=()=>{shuffle=!shuffle;pref.set('shuffle',shuffle);modes();setQueue()};
 $('repeat').onclick=()=>{repeat=(repeat+1)%3;pref.set('repeat',repeat);modes();prep()};
-$('seek').oninput=e=>{drag=true;const d=au.duration||cur?.dur||0;e.target.style.setProperty('--p',e.target.value/10+'%');$('art').style.setProperty('--s',e.target.value/1000);$('now').textContent=fmt(d*e.target.value/1000)};
-$('seek').onchange=e=>{drag=false;if(isFinite(au.duration))au.currentTime=au.duration*e.target.value/1000;clock()};
+// The bar answers a tap or drag anywhere along it. iPhone sliders otherwise only move if you grab the dot itself.
+const show=p=>{$('seek').value=p*1000;$('seek').style.setProperty('--p',p*100+'%');$('art').style.setProperty('--s',p);$('now').textContent=fmt(long()*p)};
+const go=p=>{drag=false;const d=long();if(d&&real)jump(Math.min(d-.3,d*p));else clock()};
+{const z=$('track').lastElementChild;let p=0;
+const at=e=>{const b=$('seek').getBoundingClientRect();p=Math.max(0,Math.min(1,(e.clientX-b.left)/b.width));show(p)};
+z.addEventListener('pointerdown',e=>{if(!cur||!e.isPrimary)return;e.preventDefault();drag=true;$('track').classList.add('on');try{z.setPointerCapture(e.pointerId)}catch{}at(e)});
+z.addEventListener('pointermove',e=>{if(drag)at(e)});
+z.addEventListener('pointerup',()=>{if(drag){$('track').classList.remove('on');go(p)}});
+z.addEventListener('pointercancel',()=>{if(drag){drag=false;$('track').classList.remove('on');clock()}})}
+$('seek').oninput=e=>{drag=true;show(e.target.value/1000)};
+$('seek').onchange=e=>go(e.target.value/1000);
 $('q').oninput=draw;$('sort').onchange=e=>{pref.set('sort',e.target.value);draw();if(cur&&!shuffle)setQueue()};
 $('favs').onclick=()=>{favOnly=!favOnly;$('favs').setAttribute('aria-pressed',favOnly);draw()};
 $('open').onclick=()=>sheet(true);$('close').onclick=()=>sheet(false);
@@ -462,7 +526,7 @@ function keep(s){$('dlg').close();saveSong(s).catch(()=>toast('Couldn’t save t
 $('eX').onclick=async()=>{
   const s=editing;$('dlg').close();let d;
   try{d=await getData(s.id);await dropSong(s.id)}catch{return toast('Couldn’t remove that song.')}
-  songs=songs.filter(x=>x!==s);queue=queue.filter(i=>i!==s.id);
+  songs=songs.filter(x=>x!==s);queue=queue.filter(i=>i!==s.id);armed=false;modes();if(real&&!au.paused&&s!==cur)arm();
   if(s===cur){job++;au.pause();real=false;cur=null;au.removeAttribute('src');au.load();if(url)URL.revokeObjectURL(url);url='';clock()}
   prep();draw();face();btn();
   toast(`Removed “${s.title}”.`,async()=>{try{await saveSong(s,d);songs.push(s);if(cur)setQueue();draw();face()}catch{toast('Couldn’t bring it back. Add the file again.')}});
