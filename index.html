@@ -483,13 +483,13 @@ function look(b){const w=b.naturalWidth||b.width,h=b.naturalHeight||b.height,c=d
   return{w,h,fade:rgb(f[0],Math.min(.62,f[1]),.1).join(','),acc:'#'+rgb(best>.25?hue:36,.92,.72).map(v=>v.toString(16).padStart(2,'0')).join(''),tiny:t.toDataURL('image/jpeg',.7)}}
 const painting=new Map();
 function paintingFor(m){if(!painting.has(m)){const c=Paint.darshan(document.createElement('canvas'),420,900,m);painting.set(m,{id:'paint'+m,canvas:c,...look(c)})}return painting.get(m)}
-let stageKey='',showing=null,side=0,stageJob=0,flipped=0,slides=pref.get('slides',true);
+let stageKey='',showing=null,side=0,stageJob=0,activePhoto=null,photoSlot=0,slideStart=0,slides=pref.get('slides',true);
 function fit(L){const im=L.querySelector('img'),w=im.naturalWidth,h=im.naturalHeight,W=$('np').clientWidth,H=$('np').clientHeight,sky=parseFloat($('np').style.getPropertyValue('--h'))||H*.56;if(!w||!W)return;
   const a=w/h,b=W/H,whole=1-Math.min(a/b,b/a)>.36;im.className=whole?'':'cover';im.style.cssText='';if(!whole)return;
   // Wide pictures are shown whole, melting into a blur of themselves, so nobody is cropped out.
   const k=Math.min(W/w,(sky+70)/h),x=w*k,y=h*k,top=Math.max(0,(sky+20-y)/2),v=top>1?'transparent,#000 9%':'#000,#000',q=x<W-1?'linear-gradient(90deg,transparent,#000 7%,#000 93%,transparent)':'linear-gradient(#000,#000)',mask=`linear-gradient(${v},#000 84%,transparent),${q}`;
   im.style.cssText=`width:${x}px;height:${y}px;left:${(W-x)/2}px;top:${top}px;-webkit-mask-image:${mask};mask-image:${mask};-webkit-mask-composite:source-in;mask-composite:intersect`}
-async function hangPhoto(p,quick){const me=++stageJob;flipped=Date.now();if(showing===p.id)return;let u='';
+async function hangPhoto(p,quick){const me=++stageJob;if(showing===p.id)return;let u='';
   if(p.src)u=p.src;
   else try{const b=p.canvas?await new Promise(r=>p.canvas.toBlob(r,'image/jpeg',.94)):new Blob([(await getData(p.id)).buf],{type:'image/jpeg'});u=URL.createObjectURL(b)}catch{u=p.thumb||''}
   const L=[$('phA'),$('phB')][side^1],O=[$('phA'),$('phB')][side],im=new Image();im.alt='';im.src=u;try{await im.decode()}catch{if(p.src)im.src=p.thumb}
@@ -497,12 +497,44 @@ async function hangPhoto(p,quick){const me=++stageJob;flipped=Date.now();if(show
   const old=L.querySelector('img');URL.revokeObjectURL(old.src);old.replaceWith(im);L.querySelector('.bk').style.backgroundImage=`url(${p.tiny})`;L.style.setProperty('--f',p.fade);fit(L);
   const m=moods().find(x=>x.id===moodOf(cur));$('stage').style.setProperty('--fd',(quick?.7:m?.fade||2)+'s');
   L.classList.add('on');O.classList.remove('on');side^=1;showing=p.id;$('np').style.setProperty('--acc',p.acc)}
-function flip(d,quick){const l=poolOf(cur?.id);if(l.length<2)return;const i=l.findIndex(p=>p.id===showing);hangPhoto(l[(i+d+l.length)%l.length],quick)}
-setInterval(()=>{if(!sai()||!slides||document.hidden||!real||au.paused||!cur||libraryPhotos().some(p=>p.id===picks[cur.id])||!(wide.matches||document.body.classList.contains('np'))||document.querySelector('dialog[open]')||matchMedia('(prefers-reduced-motion:reduce)').matches)return;
-  if(Date.now()-flipped>(moods().find(m=>m.id===moodOf(cur))?.pace||28)*1000)flip(1)},1000);
+// The lock screen and player follow one selection. Hidden pages may stop running timers,
+// so use the audio timeline and catch up in one step after delayed media events.
+const photoTime=()=>real?(resumeAt||au.currentTime||0):0;
+const reduceMotion=matchMedia('(prefers-reduced-motion:reduce)');
+function selectPhoto(p,quick=false){
+  activePhoto=p;
+  if(cur)label(cur);
+  if(!document.hidden)hangPhoto(p,quick);
+}
+function flip(d,quick=false){
+  const l=poolOf(cur?.id);if(l.length<2)return;
+  const i=l.findIndex(p=>p.id===activePhoto?.id);
+  if(quick){slideStart=photoTime();photoSlot=0}
+  selectPhoto(l[((i+d)%l.length+l.length)%l.length],quick);
+}
+function followAudio(){
+  if(!sai()||!slides||!real||moving||!cur||!activePhoto||drag||au.seeking||reduceMotion.matches)return;
+  if(picks[cur.id]&&libraryPhotos().some(p=>p.id===picks[cur.id]))return;
+  const pace=moods().find(m=>m.id===moodOf(cur))?.pace||28;
+  const slot=Math.floor((photoTime()-slideStart)/pace);
+  if(slot===photoSlot)return;
+  const steps=slot-photoSlot;photoSlot=slot;
+  flip(steps);
+}
 function bare(on){document.body.classList.toggle('bare',on);for(const e of[$('grab'),document.querySelector('.pane')])e.inert=on}
 let painted='';
-function hang(id){if(sai()){const p=picFor(id)||paintingFor(moodAt(id)),k=[id,p.id,moodAt(id),pics.length].join();if(k!==stageKey){stageKey=k;hangPhoto(p)}return}
+function hang(id){
+  if(sai()){
+    const p=picFor(id)||paintingFor(moodAt(id)),k=[id,p.id,moodAt(id),pics.length].join();
+    if(k!==stageKey){
+      stageKey=k;activePhoto=p;slideStart=0;photoSlot=0;
+    }
+    followAudio();
+    if(!document.hidden&&showing!==activePhoto.id)hangPhoto(activePhoto);
+    return;
+  }
+  activePhoto=null;
+  if(document.hidden)return;
   const key=theme+id;if(painted===key)return;painted=key;
   const v=Paint.hash(id)%36,[u,b,l,g]=Paint.SETS[v%12],f=Paint.field;
   f($('nG'),180,360,g,{seed:v,edge:0});f($('fU'),300,340,u,{seed:v+1,edge:15});f($('fL'),300,520,l,{seed:v+2,edge:14});f($('fB'),290,40,b,{seed:v+3,edge:9})}
@@ -550,7 +582,7 @@ function draw(){
 const spot=()=>view?view.kind+view.key:tab;
 function show_(v,t){tops[spot()]=$('scroll').scrollTop;view=v;if(t){tab=t;pref.set('tab',t)}draw();$('scroll').scrollTop=v?0:tops[spot()]||0}
 function face(){
-  const s=cur;if(!document.hidden)hang(s?s.id:'empty');
+  const s=cur;hang(s?s.id:'empty');
   $('mini').hidden=!s;if(!s)sheet(false);
   $('title').textContent=s?s.title:'Nothing playing';
   $('artist').textContent=s?[s.artist,s.album].filter(Boolean).join(', ')||'Unknown artist':'Add a song to start';
@@ -700,9 +732,9 @@ au.addEventListener('pause',()=>{if(real&&!moving&&au.paused){if(!drag&&!resumeA
 au.addEventListener('playing',()=>{if(real){arm();place()}});
 au.addEventListener('loadedmetadata',()=>{if(!real||!cur)return;if(resumeAt)jump(resumeAt);
   if(!cur.dur&&isFinite(au.duration)){cur.dur=au.duration;saveSong(cur).catch(()=>{});draw()}clock();place()});
-au.addEventListener('seeked',()=>{if(real&&!moving&&!drag){lastT=au.currentTime;clock();place()}});
+au.addEventListener('seeked',()=>{if(real&&!moving&&!drag){lastT=au.currentTime;followAudio();clock();place()}});
 au.addEventListener('durationchange',()=>{if(real&&!moving){clock();place()}});
-au.addEventListener('timeupdate',()=>{if(!real||drag)return;watch();clock();if(Date.now()-lastSave>5000&&!au.paused){lastSave=Date.now();pref.set('at',au.currentTime);place()}});
+au.addEventListener('timeupdate',()=>{if(!real||drag)return;watch();if(!au.paused)followAudio();clock();if(Date.now()-lastSave>5000&&!au.paused){lastSave=Date.now();pref.set('at',au.currentTime);place()}});
 au.addEventListener('error',()=>{if(real&&cur){btn();toast(`This device can’t play “${cur.title}”. MP3, M4A and WAV work best.`)}});
 // ---- lock screen and Control Center
 const ms=navigator.mediaSession;let armed=false,artUrl='',artOf='';
@@ -725,11 +757,65 @@ function place(){
   if(!ms?.setPositionState||!real||drag||!long())return;
   try{ms.setPositionState({duration:long(),position:Math.max(0,Math.min(resumeAt||au.currentTime,long())),playbackRate:au.playbackRate||1})}catch{}
 }
-function label(s){
-  if(!ms)return;const his=sai()&&picFor(s.id),key=theme+s.id+(s.art?.length||0)+(his?.id||'');
-  if(artOf!==key){artOf=key;const old=artUrl,[h,b]=(his?his.thumb:s.art||made(s.id,400)).split(','),n=atob(b),u=new Uint8Array(n.length);for(let i=0;i<n.length;i++)u[i]=n.charCodeAt(i);
-    artUrl=URL.createObjectURL(new Blob([u],{type:'image/jpeg'}));if(old)setTimeout(()=>URL.revokeObjectURL(old),4000)}
-  try{ms.metadata=new MediaMetadata({title:s.title,artist:s.artist,album:s.album,artwork:[{src:artUrl,sizes:his?.src?'200x200':'400x400',type:'image/jpeg'}]})}catch{}
+// Build square lock-screen artwork from the photo itself. Keep only the current and
+// adjacent covers in memory. Personal photos never leave the device.
+const covers=new Map();
+let artJob=0;
+async function makeCover(p){
+  const source=p.src?await (await fetch(p.src)).blob():new Blob([(await getData(p.id)).buf],{type:'image/jpeg'});
+  const im=await createImageBitmap(source),cv=document.createElement('canvas');
+  try{
+    const w=im.width,h=im.height,m=Math.min(w,h),size=Math.min(m,1600);
+    cv.width=cv.height=size;
+    const g=cv.getContext('2d');g.imageSmoothingQuality='high';
+    // Frame a little above center on tall portraits, matching the gallery.
+    g.drawImage(im,(w-m)/2,(h-m)*.12,m,m,0,0,size,size);
+    const blob=await new Promise(r=>cv.toBlob(r,'image/jpeg',.94));
+    if(!blob)throw Error('No cover');
+    return {blob,size};
+  }finally{im.close?.();cv.width=cv.height=0}
+}
+function coverFor(p){
+  const saved=covers.get(p.id);
+  if(saved){covers.delete(p.id);covers.set(p.id,saved);return saved}
+  const task=makeCover(p).catch(e=>{if(covers.get(p.id)===task)covers.delete(p.id);throw e});
+  covers.set(p.id,task);
+  if(covers.size>3)covers.delete(covers.keys().next().value);
+  return task;
+}
+function clearArtwork(){
+  artJob++;artOf='';
+  if(artUrl)URL.revokeObjectURL(artUrl);
+  artUrl='';covers.clear();
+}
+async function label(s){
+  if(!ms)return;
+  const p=sai()&&activePhoto?.thumb?activePhoto:null;
+  const key=JSON.stringify([theme,s.id,s.title,s.artist,s.album,s.art?.length,p?.id]);
+  if(artOf===key)return;
+  const me=++artJob;artOf=key;
+  let media;
+  if(p)try{media=await coverFor(p)}catch{}
+  // Rapid swipes or a track switch can finish in a different order from image decoding.
+  if(me!==artJob||s!==cur)return;
+  try{
+    if(!media){
+      const data=p?.thumb||s.art||made(s.id,400);
+      const bytes=Uint8Array.from(atob(data.split(',')[1]),c=>c.charCodeAt(0));
+      media={blob:new Blob([bytes],{type:'image/jpeg'}),size:p?.src?200:400};
+    }
+    const src=URL.createObjectURL(media.blob),old=artUrl;
+    try{
+      ms.metadata=new MediaMetadata({title:s.title,artist:s.artist,album:s.album,
+        artwork:[{src,sizes:media.size+'x'+media.size,type:media.blob.type}]});
+    }catch(e){URL.revokeObjectURL(src);throw e}
+    artUrl=src;
+    if(old)setTimeout(()=>URL.revokeObjectURL(old),4000);
+    if(p&&slides&&!picks[s.id]&&!reduceMotion.matches){
+      const l=poolOf(s.id),i=l.findIndex(x=>x.id===p.id);
+      if(l.length>1&&i>=0)coverFor(l[(i+1)%l.length]).catch(()=>{});
+    }
+  }catch{artOf=''}
 }
 function syncControls(){
   if(!document.hidden){face();clock()}
@@ -897,13 +983,13 @@ function themes(){return menu('Theme','',[['Color fields',()=>setTheme('rothko')
   sai()&&gallery.length&&['Include built-in photos ('+gallery.length+')',()=>{
     includeGallery=!includeGallery;pref.set('includeGallery',includeGallery);stageKey='';draw();face();
   },includeGallery],
-  sai()&&libraryPhotos().length>1&&['Change photos while playing',()=>{slides=!slides;pref.set('slides',slides);flipped=Date.now();toast(slides?'Photos will change as the music plays.':'Photos will stay put.')},slides]])}
+  sai()&&libraryPhotos().length>1&&['Change photos while playing',()=>{slides=!slides;pref.set('slides',slides);slideStart=photoTime();photoSlot=0;toast(slides?'Photos will change as the music plays.':'Photos will stay put.')},slides]])}
 // The photo grid. With a choice to make it answers a photo's id, '' for automatic, or null.
 const tiles=(sel)=>(sel===undefined?pics:libraryPhotos()).map(p=>`<li><button data-id="${esc(p.id)}"${sel!==undefined?` aria-pressed="${p.id===sel}"`:''}><img src="${esc(p.thumb)}" alt="Photo"><span>${esc(moodName(p.mood)||'Any mood')}</span></button></li>`).join('');
 const shots=(title,sel)=>wait($('shots'),end=>{$('sH').textContent=title;$('sP').textContent='Automatic picks one that matches the mood.';$('sA').textContent='Automatic';$('sC').textContent='Cancel';$('sA').onclick=()=>end('');$('sC').onclick=()=>end(null);$('sL').innerHTML=tiles(sel);$('sL').onclick=e=>{const b=e.target.closest('button');if(b)end(b.dataset.id)}});
 function album(){return wait($('shots'),end=>{
   const fill=()=>{$('sL').innerHTML=tiles();$('sP').textContent=pics.length?'Tap a photo to change its mood or remove it.':'No photos left. Close this and add some.'};$('sH').textContent='Your photos';$('sA').textContent='Remove all';$('sC').textContent='Done';$('sC').onclick=()=>end(null);
-  const gone=async l=>{pics=pics.filter(p=>!l.includes(p));for(const k in picks)if(l.some(p=>p.id===picks[k]))delete picks[k];await saveMeta();for(const p of l)dropData(p.id).catch(()=>{});stageKey='';draw();face();fill()};
+  const gone=async l=>{for(const p of l)covers.delete(p.id);pics=pics.filter(p=>!l.includes(p));for(const k in picks)if(l.some(p=>p.id===picks[k]))delete picks[k];await saveMeta();for(const p of l)dropData(p.id).catch(()=>{});stageKey='';draw();face();fill()};
   $('sA').onclick=()=>pics.length&&menu(`Remove all ${pics.length} photos?`,'This only removes them from Tape. Your originals are not touched.',[['Remove all',()=>gone([...pics])]]);
   $('sL').onclick=e=>{const b=e.target.closest('button'),p=b&&pics.find(x=>x.id===b.dataset.id);if(!p)return;const to=m=>async()=>{p.mood=m;stageKey='';await saveMeta();draw();face();fill()};
     menu('Photo mood','',[...moods().map(m=>[m.name,to(m.id),p.mood===m.id]),['Any mood',to(''),!p.mood],['Remove this photo',()=>gone([p])]])};fill()})}
@@ -926,7 +1012,7 @@ async function remove(s){
   try{d=await getData(s.id);await dropSong(s.id)}catch{return toast('Couldn’t remove that song.')}
   songs=songs.filter(x=>x!==s);queue=queue.filter(i=>i!==s.id);armed=false;modes();if(real&&!au.paused&&s!==cur)arm();
   if(s===cur){job++;cancelScrub();clearTimeout(seekCheck);au.pause();real=false;
-    if(ms){for(const action of ['play','pause','seekbackward','seekforward','seekto','previoustrack','nexttrack'])try{ms.setActionHandler(action,null)}catch{}
+    clearArtwork();if(ms){for(const action of ['play','pause','seekbackward','seekforward','seekto','previoustrack','nexttrack'])try{ms.setActionHandler(action,null)}catch{}
       try{ms.metadata=null;ms.playbackState='none';ms.setPositionState()}catch{}}
     cur=null;au.removeAttribute('src');au.load();if(url)URL.revokeObjectURL(url);url='';clock()}
   prep();draw();face();btn();
