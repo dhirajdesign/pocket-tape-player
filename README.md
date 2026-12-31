@@ -6,7 +6,7 @@ Songs stay in the browser on your device. Nothing is uploaded.
 
 The color fields are painted in code from each song, so no two libraries look the same.
 
-Features: songs, playlists, albums, favorites, shuffle, repeat, lock screen controls and two themes. Photos added to the Sathya Sai Baba theme also stay on the device.
+Features: songs, playlists, albums, favorites, shuffle, repeat, lock screen controls and two themes. Songs and photos can be tagged with a mood, and the Sathya Sai Baba theme shows photos that match the song. Photos are added on the phone and stay there. None are in this repo.
 
 After changing any file, bump `VERSION` in `sw.js` so installed copies update.
 
