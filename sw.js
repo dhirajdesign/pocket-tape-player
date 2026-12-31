@@ -1,9 +1,9 @@
 // Keeps the app itself on the device so it opens with no internet.
 // Songs are not stored here. They live in the browser's IndexedDB.
 // Change VERSION whenever any file below changes, so installed copies update.
-const VERSION = 'tape-1';
+const VERSION = 'tape-2';
 const FILES = ['./', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png',
-  'rubik-latin-400-normal.woff2', 'rubik-latin-500-normal.woff2', 'rubik-latin-700-normal.woff2', 'caveat-brush-latin-400-normal.woff2'];
+  'instrument-sans-latin-400-normal.woff2', 'instrument-sans-latin-500-normal.woff2', 'instrument-sans-latin-600-normal.woff2'];
 
 self.addEventListener('install', e => e.waitUntil(
   caches.open(VERSION).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting())));

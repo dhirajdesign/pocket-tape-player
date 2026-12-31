@@ -4,6 +4,8 @@ A small music player for songs saved on your own phone or computer. It installs 
 
 Songs stay in the browser on your device. Nothing is uploaded.
 
+The color fields are painted in code from each song, so no two libraries look the same.
+
 After changing any file, bump `VERSION` in `sw.js` so installed copies update.
 
-Fonts: Rubik and Caveat Brush, under the SIL Open Font License.
+Font: Instrument Sans, under the SIL Open Font License.
