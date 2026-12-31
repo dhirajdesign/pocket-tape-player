@@ -99,7 +99,13 @@ input[type=range]::-webkit-slider-runnable-track{height:4px;border-radius:2px;ba
 input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:14px;margin-top:-5px;border-radius:50%;background:var(--cream)}
 input[type=range]::-moz-range-track{height:4px;border-radius:2px;background:linear-gradient(90deg,var(--cream) var(--p),#fff3e04d var(--p))}
 input[type=range]::-moz-range-thumb{width:14px;height:14px;border:0;border-radius:50%;background:var(--cream)}
-.track{position:relative;margin-top:10px}.track i{position:absolute;inset:-4px -14px;touch-action:none;cursor:pointer}
+.track{display:flex;align-items:center;gap:6px;margin:10px -6px 0}
+.track input{flex:1;touch-action:none;user-select:none;-webkit-user-select:none}
+.track .ic{width:44px;height:44px}.track .ic svg{width:27px;height:27px}
+.track:has(.ic:not([hidden]))+.time{margin:0 44px}
+.ctl button>*,.track button>*,.mini button svg{pointer-events:none}
+.ctl,.track{touch-action:manipulation;-webkit-touch-callout:none}
+#np .pane{z-index:1}
 .track.on input::-webkit-slider-thumb{transform:scale(1.5)}
 .ctl{display:flex;justify-content:space-between;align-items:center;margin:10px -12px 0}
 .ctl .ic{position:relative}
@@ -238,7 +244,7 @@ dialog.high{margin:calc(var(--sat) + 14px) auto auto;width:calc(100% - 20px);bor
 <div class="nav" id="grab"><button class="ic" id="close" aria-label="Back to library"><svg><use href="#down"/></svg></button><button id="moodB"></button><span><button class="ic" id="love" aria-label="Favorite" aria-pressed="false"><svg><use href="#heart"/></svg></button><button class="ic" id="info" aria-label="Song details"><svg><use href="#more"/></svg></button></span></div>
 <div class="space" id="space"></div>
 <div class="pane"><div class="who" id="who"><img id="cover" alt="" hidden><div><h2 id="title"></h2><p id="artist"></p></div></div>
-<div class="track" id="track"><input type="range" id="seek" min="0" max="1000" value="0" disabled aria-label="Position in song"><i aria-hidden="true"></i></div><div class="time"><span id="now">0:00</span><span id="end">0:00</span></div>
+<div class="track" id="track"><button class="ic" id="rewind" aria-label="Back 10 seconds" hidden><svg class="f"><use href="#b10"/></svg></button><input type="range" id="seek" min="0" max="1000" value="0" disabled aria-label="Position in song"><button class="ic" id="forward" aria-label="Forward 10 seconds" hidden><svg class="f"><use href="#f10"/></svg></button></div><div class="time"><span id="now">0:00</span><span id="end">0:00</span></div>
 <div class="ctl"><button class="ic" id="shuffle" aria-pressed="false" aria-label="Shuffle"><svg><use href="#shuf"/></svg></button><button class="ic skip" id="prev" aria-label="Previous song"><svg class="f"><use href="#prevI"/></svg></button><button class="ic pp" aria-label="Play"><svg class="f"><use href="#play"/></svg></button><button class="ic skip" id="nextb" aria-label="Next song"><svg class="f"><use href="#next"/></svg></button><button class="ic" id="repeat" aria-pressed="false" aria-label="Repeat off"><svg><use href="#rep"/></svg><b></b></button></div></div>
 </section>
 <div id="toast" role="status" hidden><p></p><button hidden>Undo</button></div>
@@ -556,16 +562,17 @@ function face(){
   if(s)label(s);
 }
 function clock(){
-  const d=real&&isFinite(au.duration)?au.duration:cur?.dur||0,t=real?(resumeAt||au.currentTime):0,p=d?Math.min(1,t/d):0;
-  if(!drag){$('seek').value=p*1000;$('seek').style.setProperty('--p',p*100+'%');$('now').textContent=fmt(t);$('np').style.setProperty('--s',p.toFixed(4))}
-  $('seek').setAttribute('aria-valuetext',`${fmt(t)} of ${fmt(d)}`);
+  if(drag)return;
+  const d=long(),t=real?(resumeAt||au.currentTime):0,p=d?Math.min(1,t/d):0;
+  show(p);
+
   $('end').textContent=fmt(d);
 }
 function btn(){
   const on=real&&!au.paused;
   for(const b of document.querySelectorAll('.pp')){b.setAttribute('aria-label',on?'Pause':'Play');b.querySelector('use').setAttribute('href',on?'#pause':'#play')}
   document.body.classList.toggle('playing',on);
-  if('mediaSession'in navigator)navigator.mediaSession.playbackState=on?'playing':'paused';
+  if(ms)try{ms.playbackState=on?'playing':'paused'}catch{}
 }
 // ---- the now playing sheet
 function sheet(open){
@@ -585,6 +592,7 @@ for(const z of[$('grab'),$('space')]){
 n.addEventListener('click',e=>{if(document.body.classList.contains('bare')&&e.target!==$('space'))bare(false)})}
 function modes(){
   const one=queue.length<2;
+  $('rewind').hidden=$('forward').hidden=one;
   for(const[b,i,l]of[['prev',one?'b10':'prevI',one?'Back 10 seconds':'Previous song'],['nextb',one?'f10':'next',one?'Forward 10 seconds':'Next song'],['barN',one?'f10':'next',one?'Forward 10 seconds':'Next song']]){$(b).setAttribute('aria-label',l);$(b).querySelector('use').setAttribute('href','#'+i)}
   $('shuffle').setAttribute('aria-pressed',shuffle);$('repeat').setAttribute('aria-pressed',repeat>0);
   $('repeat').setAttribute('aria-label',['Repeat off','Repeat all songs','Repeat this song'][repeat]);$('repeat').lastElementChild.textContent=repeat===2?'1':'';
@@ -609,7 +617,30 @@ function unlock(){if(unlocked)return;unlocked=true;if(!real){au.src=SILENT;au.pl
    reopen it. So the audio always loops and never ends. The jump back to 0:00 is caught here instead,
    and the next song is swapped in during that same event. */
 let moving=false,lastT=0,seekAt=0;
-function jump(t){seekAt=Date.now();lastT=t;au.currentTime=t;pref.set('at',t);clock();place()}
+// A seek can arrive before metadata is ready or while WebKit is still finishing an earlier seek.
+let seekCheck=0;
+function jump(t,preview=false){
+  if(!real||moving||!Number.isFinite(t))return;
+  clearTimeout(seekCheck);
+  const d=long();
+  t=Math.max(0,d?Math.min(t,Math.max(0,d-.15)):t);
+  seekAt=Date.now();lastT=t;
+  if(!preview)pref.set('at',t);
+  if(au.readyState===0){resumeAt=t;return}
+  resumeAt=0;
+  try{au.currentTime=t}catch{if(!preview)toast('Couldn’t seek yet. Try again once the song starts.');return}
+  if(preview)return;
+  clock();place();
+  // Reapply a dropped seek once. Never seek into a different song or pull back normal playback.
+  const id=job,started=performance.now();
+  seekCheck=setTimeout(()=>{
+    if(id!==job||!real||moving||drag||au.seeking||performance.now()-started>1500)return;
+    if(au.currentTime<t-.8||au.currentTime>t+1.8){
+      seekAt=Date.now();try{au.currentTime=t}catch{}
+    }
+    clock();place();
+  },600);
+}
 const stays=()=>repeat===2||(repeat===1&&queue.length<2);
 function finish(){
   if(stays()){lastT=0;pref.set('at',0);return place()}
@@ -617,28 +648,41 @@ function finish(){
   au.pause();jump(0);pref.set('at',0);
 }
 function watch(){
-  if(!real||moving||resumeAt)return;const t=au.currentTime,d=au.duration,byHand=Date.now()-seekAt<700;
-  if(!byHand&&!au.paused&&t<1.5&&lastT-t>1)return finish();
+  if(!real||moving||resumeAt||drag)return;const t=au.currentTime,d=au.duration,byHand=Date.now()-seekAt<700;
+  if(!byHand&&!au.paused&&t<1.5&&lastT-t>1&&lastT>d-3)return finish();
   if(!byHand&&!au.paused&&!stays()&&d>1&&d-t<=.15)return finish();
   if(!au.seeking)lastT=t;
 }
 async function load(id,go,at=0){
   const s=byId(id);if(!s)return;const me=++job;let x=near.get(id);
+  cancelScrub();clearTimeout(seekCheck);
   cur=s;moving=true;
   if(x)near.delete(id);
   else{try{x=await makeUrl(id)}catch{if(me===job){moving=false;toast(`Couldn’t open “${s.title}”. Add the file again.`);btn()}return}if(me!==job)return URL.revokeObjectURL(x)}
   const old=url;url=x;if(real&&!au.paused)au.pause();
   real=true;resumeAt=at;lastT=at;seekAt=Date.now();au.loop=true;au.src=x;moving=false;
-  if(go)au.play().catch(e=>{if(e.name==='NotAllowedError'){if(!document.hidden)toast('Tap play to start.');btn()}});
+  if(go)playAudio();
   if(old)URL.revokeObjectURL(old);
   pref.set('last',id);pref.set('at',at);face();clock();btn();mark();prep();
 }
 function mark(){for(const li of $('list').children){const on=!!cur&&li.dataset.id===cur.id;li.classList.toggle('cur',on);on?li.firstElementChild.setAttribute('aria-current','true'):li.firstElementChild.removeAttribute('aria-current')}}
+function playAudio(){
+  const id=job;
+  unlocked=true;
+  const attempt=au.play();
+  btn();
+  attempt.catch(e=>{
+    if(id!==job||e.name==='AbortError')return;
+    btn();toast(e.name==='NotAllowedError'?'Tap play to resume.':'Playback stopped. Try playing this song again.');
+  });
+}
+function pauseAudio(){au.pause();btn();place()}
 function toggle(){
   if(!songs.length)return;
   if(!cur||!real){unlock();if(!cur){const l=shown();cur=l[shuffle?Math.random()*l.length|0:0]||songs[0]}setQueue();return load(cur.id,true)}
-  if(!au.paused)return au.pause();
-  unlocked=true;au.play().catch(()=>{});
+  if(!au.paused)return pauseAudio();
+  if(au.error)return load(cur.id,true,pref.get('at',0));
+  playAudio();
 }
 function skip(step){
   if(!songs.length)return;unlock();
@@ -649,36 +693,50 @@ function skip(step){
   const id=target(step);
   if(id)load(id,true);else jump(0);
 }
-au.addEventListener('ended',()=>{if(real&&!moving){if(stays()){jump(0);au.play().catch(()=>{})}else finish()}});
+au.addEventListener('ended',()=>{if(real&&!moving){if(stays()){jump(0);playAudio()}else finish()}});
 au.addEventListener('seeking',watch);
 for(const e of['play','pause','playing'])au.addEventListener(e,btn);
-au.addEventListener('pause',()=>{if(real&&!moving&&au.paused){pref.set('at',au.currentTime);armed=false;place()}});
+au.addEventListener('pause',()=>{if(real&&!moving&&au.paused){if(!drag&&!resumeAt)pref.set('at',au.currentTime);armed=false;place()}});
 au.addEventListener('playing',()=>{if(real){arm();place()}});
-au.addEventListener('loadedmetadata',()=>{if(!real||!cur)return;if(resumeAt){au.currentTime=resumeAt;resumeAt=0}
+au.addEventListener('loadedmetadata',()=>{if(!real||!cur)return;if(resumeAt)jump(resumeAt);
   if(!cur.dur&&isFinite(au.duration)){cur.dur=au.duration;saveSong(cur).catch(()=>{});draw()}clock();place()});
-au.addEventListener('timeupdate',()=>{if(!real)return;watch();clock();if(Date.now()-lastSave>5000&&!au.paused){lastSave=Date.now();pref.set('at',au.currentTime);place()}});
+au.addEventListener('seeked',()=>{if(real&&!moving&&!drag){lastT=au.currentTime;clock();place()}});
+au.addEventListener('durationchange',()=>{if(real&&!moving){clock();place()}});
+au.addEventListener('timeupdate',()=>{if(!real||drag)return;watch();clock();if(Date.now()-lastSave>5000&&!au.paused){lastSave=Date.now();pref.set('at',au.currentTime);place()}});
 au.addEventListener('error',()=>{if(real&&cur){btn();toast(`This device can’t play “${cur.title}”. MP3, M4A and WAV work best.`)}});
 // ---- lock screen and Control Center
 const ms=navigator.mediaSession;let armed=false,artUrl='',artOf='';
 const long=()=>isFinite(au.duration)&&au.duration>0?au.duration:cur?.dur||0;
-const step10=(d,way)=>jump(Math.max(0,Math.min(long()-.5,au.currentTime+way*(d?.seekOffset||10))));
-// iPhones ignore buttons set up before a song is playing, so they are set up again each time one starts.
-// With two or more songs they change song. With one song they go back or forward 10 seconds.
+const step10=(d,way)=>jump((resumeAt||au.currentTime)+way*(d?.seekOffset||10));
+// Keep both relative seeking and track navigation registered. The OS chooses which buttons to display.
 function arm(){
-  if(!ms||armed)return;armed=true;const many=queue.length>1;
-  const acts={play:()=>{if(!real)return toggle();au.play().catch(()=>btn())},pause:()=>au.pause(),
-    seekbackward:many?null:d=>step10(d,-1),seekforward:many?null:d=>step10(d,1),
-    previoustrack:many?()=>skip(-1):null,nexttrack:many?()=>skip(1):null,seekto:d=>jump(d.seekTime)};
-  for(const a in acts)try{ms.setActionHandler(a,null);if(acts[a])ms.setActionHandler(a,acts[a])}catch{}
+  if(!ms||armed||!real)return;
+  armed=true;
+  const many=queue.length>1;
+  const acts={
+    play:()=>{if(!real||au.paused)toggle()},pause:pauseAudio,
+    seekbackward:d=>step10(d,-1),seekforward:d=>step10(d,1),
+    previoustrack:many?()=>skip(-1):null,nexttrack:many?()=>skip(1):null,
+    seekto:d=>jump(d.seekTime)
+  };
+  for(const a in acts)try{ms.setActionHandler(a,acts[a])}catch{}
 }
-function place(){if(ms?.setPositionState&&real&&isFinite(au.duration)&&au.duration>0)try{ms.setPositionState({duration:au.duration,position:Math.max(0,Math.min(resumeAt||au.currentTime,au.duration)),playbackRate:1})}catch{}}
+function place(){
+  if(!ms?.setPositionState||!real||drag||!long())return;
+  try{ms.setPositionState({duration:long(),position:Math.max(0,Math.min(resumeAt||au.currentTime,long())),playbackRate:au.playbackRate||1})}catch{}
+}
 function label(s){
   if(!ms)return;const his=sai()&&picFor(s.id),key=theme+s.id+(s.art?.length||0)+(his?.id||'');
   if(artOf!==key){artOf=key;const old=artUrl,[h,b]=(his?his.thumb:s.art||made(s.id,400)).split(','),n=atob(b),u=new Uint8Array(n.length);for(let i=0;i<n.length;i++)u[i]=n.charCodeAt(i);
     artUrl=URL.createObjectURL(new Blob([u],{type:'image/jpeg'}));if(old)setTimeout(()=>URL.revokeObjectURL(old),4000)}
   try{ms.metadata=new MediaMetadata({title:s.title,artist:s.artist,album:s.album,artwork:[{src:artUrl,sizes:his?.src?'200x200':'400x400',type:'image/jpeg'}]})}catch{}
 }
-document.addEventListener('visibilitychange',()=>{if(!document.hidden){face();clock();btn()}});
+function syncControls(){
+  if(!document.hidden){face();clock()}
+  if(real){armed=false;arm();btn();place()}
+}
+document.addEventListener('visibilitychange',syncControls);
+addEventListener('pageshow',syncControls);
 try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch{}
 
 // ---- adding files
@@ -711,21 +769,64 @@ $('file').onchange=async e=>{const f=[...e.target.files];await addFiles(f);e.tar
 addEventListener('dragover',e=>e.preventDefault());addEventListener('drop',e=>{e.preventDefault();addFiles(e.dataTransfer.files)});
 
 // ---- controls
-for(const b of document.querySelectorAll('.pp'))b.onclick=toggle;
-$('prev').onclick=()=>skip(-1);$('nextb').onclick=$('barN').onclick=()=>skip(1);
+// Activate from the touch itself, without relying on a synthesized click over a changing SVG.
+function transport(button,action){
+  button.addEventListener('touchend',e=>{
+    if(!e.cancelable||e.touches.length||button.disabled)return;
+    const t=e.changedTouches[0],r=button.getBoundingClientRect();
+    e.preventDefault();
+    if(t&&t.clientX>=r.left&&t.clientX<=r.right&&t.clientY>=r.top&&t.clientY<=r.bottom)action();
+  },{passive:false});
+  button.onclick=action; // mouse, keyboard and accessibility activation
+}
+for(const b of document.querySelectorAll('.pp'))transport(b,toggle);
+transport($('prev'),()=>skip(-1));
+for(const b of [$('nextb'),$('barN')])transport(b,()=>skip(1));
+transport($('rewind'),()=>step10(null,-1));
+transport($('forward'),()=>step10(null,1));
 $('shuffle').onclick=()=>{shuffle=!shuffle;pref.set('shuffle',shuffle);modes();setQueue()};
 $('repeat').onclick=()=>{repeat=(repeat+1)%3;pref.set('repeat',repeat);modes();prep()};
-// The bar answers a tap or drag anywhere along it. iPhone sliders otherwise only move if you grab the dot itself.
-const show=p=>{$('seek').value=p*1000;$('seek').style.setProperty('--p',p*100+'%');$('np').style.setProperty('--s',p);$('now').textContent=fmt(long()*p)};
-const go=p=>{drag=false;const d=long();if(d&&real)jump(Math.min(d-.3,d*p));else clock()};
-{const z=$('track').lastElementChild;let p=0;
-const at=e=>{const b=$('seek').getBoundingClientRect();p=Math.max(0,Math.min(1,(e.clientX-b.left)/b.width));show(p)};
-z.addEventListener('pointerdown',e=>{if(!cur||!e.isPrimary)return;e.preventDefault();drag=true;$('track').classList.add('on');try{z.setPointerCapture(e.pointerId)}catch{}at(e)});
-z.addEventListener('pointermove',e=>{if(drag)at(e)});
-z.addEventListener('pointerup',()=>{if(drag){$('track').classList.remove('on');go(p)}});
-z.addEventListener('pointercancel',()=>{if(drag){drag=false;$('track').classList.remove('on');clock()}})}
-$('seek').oninput=e=>{drag=true;show(e.target.value/1000)};
-$('seek').onchange=e=>go(e.target.value/1000);
+// The range itself receives input. Apply real seeks during a drag and commit the release position.
+const seek=$('seek'), track=$('track');
+let finger=null,previewAt=0,fraction=0;
+function show(p){
+  const t=long()*p;
+  seek.value=p*1000;seek.style.setProperty('--p',p*100+'%');
+  seek.setAttribute('aria-valuetext',fmt(t)+' of '+fmt(long()));
+  $('np').style.setProperty('--s',p);$('now').textContent=fmt(t);
+}
+function cancelScrub(){finger=null;drag=false;track.classList.remove('on')}
+function preview(p){
+  fraction=Math.max(0,Math.min(1,p));show(fraction);
+  const now=performance.now();
+  if(now-previewAt>=100){previewAt=now;jump(fraction*long(),true)}
+}
+function commitScrub(){
+  if(!drag)return;
+  cancelScrub();jump(fraction*long());
+}
+function readTouch(e){
+  const t=Array.from(e.changedTouches).find(x=>x.identifier===finger);
+  if(!t)return;
+  if(e.cancelable)e.preventDefault();
+  const r=seek.getBoundingClientRect();
+  if(r.width)preview((t.clientX-r.left)/r.width);
+}
+seek.addEventListener('touchstart',e=>{
+  if(!real||!long()||e.touches.length!==1)return;
+  finger=e.changedTouches[0].identifier;drag=true;previewAt=-Infinity;
+  track.classList.add('on');readTouch(e);
+},{passive:false});
+seek.addEventListener('touchmove',readTouch,{passive:false});
+seek.addEventListener('touchend',e=>{
+  if(finger===null||!Array.from(e.changedTouches).some(t=>t.identifier===finger))return;
+  readTouch(e);commitScrub();
+},{passive:false});
+seek.addEventListener('touchcancel',commitScrub);
+seek.oninput=()=>{if(finger===null&&real&&long()){drag=true;preview(seek.value/1000)}};
+seek.onchange=()=>{if(finger===null&&real&&long()){fraction=seek.value/1000;drag=true;commitScrub()}};
+seek.onblur=commitScrub;
+document.addEventListener('visibilitychange',()=>{if(document.hidden)commitScrub()});
 $('q').oninput=draw;$('sort').onchange=e=>{pref.set('sort',e.target.value);draw();if(cur&&!shuffle)setQueue()};
 $('favs').onclick=()=>{favOnly=!favOnly;$('favs').setAttribute('aria-pressed',favOnly);draw()};
 $('open').onclick=()=>sheet(true);$('close').onclick=()=>sheet(false);
@@ -824,7 +925,10 @@ async function remove(s){
   let d;
   try{d=await getData(s.id);await dropSong(s.id)}catch{return toast('Couldn’t remove that song.')}
   songs=songs.filter(x=>x!==s);queue=queue.filter(i=>i!==s.id);armed=false;modes();if(real&&!au.paused&&s!==cur)arm();
-  if(s===cur){job++;au.pause();real=false;cur=null;au.removeAttribute('src');au.load();if(url)URL.revokeObjectURL(url);url='';clock()}
+  if(s===cur){job++;cancelScrub();clearTimeout(seekCheck);au.pause();real=false;
+    if(ms){for(const action of ['play','pause','seekbackward','seekforward','seekto','previoustrack','nexttrack'])try{ms.setActionHandler(action,null)}catch{}
+      try{ms.metadata=null;ms.playbackState='none';ms.setPositionState()}catch{}}
+    cur=null;au.removeAttribute('src');au.load();if(url)URL.revokeObjectURL(url);url='';clock()}
   prep();draw();face();btn();
   toast(`Removed “${s.title}”.`,async()=>{try{await saveSong(s,d);songs.push(s);if(cur)setQueue();draw();face()}catch{toast('Couldn’t bring it back. Add the file again.')}});
 }
