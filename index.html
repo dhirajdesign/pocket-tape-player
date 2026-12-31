@@ -569,13 +569,13 @@ function draw(){
   let l=[],foot='',none='';
   if(c){l=c.songs;$('cName').textContent=c.name;const m=Math.round(l.reduce((n,s)=>n+(s.dur||0),0)/60);foot=l.length?`${count(l.length)}, ${m<1?'under a minute':m+' min'}`:'';none=l.length?'':'No songs in here yet. Tap the plus to choose some.';$('playAll').disabled=$('mixAll').disabled=!l.length}
   else if(!grid){l=shown();none=!any||l.length?'':favOnly&&!$('q').value?'No favorites yet. Tap the heart while a song is playing.':'No songs match.';
-    const mb=songs.reduce((n,s)=>n+s.size,0)/1048576;foot=any?`${count(songs.length)}, ${mb<10?mb.toFixed(1):Math.round(mb)} MB on this device.${db?' Keep your original files too.':' This browser won’t save them after you close the page.'}`:''}
+    if(any&&!db)foot='This browser won’t save your songs after you close the page.'}
   const cs=grid?t==='albums'?albums():lists.map(x=>find({kind:'playlist',key:x.id})):[];
   $('grid').hidden=!cs.length;$('grid').innerHTML=cs.map(x=>`<li><button class="tile" data-kind="${x.kind}" data-key="${esc(x.key)}"><img src="${esc(cover(x))}" alt=""><strong>${esc(x.name)}</strong><small>${esc(x.kind==='album'?x.by:count(x.songs.length))}</small></button></li>`).join('');
   const ms_=grid&&t==='playlists'&&any?moods().map(m=>find({kind:'mood',key:m.id})):[];$('moodH').hidden=$('moodG').hidden=!ms_.length;$('moodG').innerHTML=ms_.map(x=>`<li><button class="tile" data-kind="mood" data-key="${esc(x.key)}"><img src="${esc(cover(x))}" alt=""><strong>${esc(x.name)}</strong><small>${x.songs.length?count(x.songs.length):'No songs yet'}</small></button></li>`).join('');
   const e=$('blank');e.hidden=!grid||!!cs.length;
   if(!e.hidden){const a=t==='albums';e.children[0].textContent=a?'No albums yet':'No playlists yet';e.children[1].textContent=a?'Songs that carry album info group themselves here. You can also make your own.':'Mix songs in any order you like. A song can be in more than one playlist.';e.children[2].textContent=a?'New album':'New playlist'}
-  $('list').innerHTML=l.map(rowHtml).join('');$('none').hidden=!none;$('none').textContent=none;$('foot').textContent=foot;
+  $('list').innerHTML=l.map(rowHtml).join('');$('none').hidden=!none;$('none').textContent=none;$('foot').textContent=foot;$('foot').hidden=!foot;
   const tb=$('themeB');tb.innerHTML=sai()&&hasPhotos()?`<img src="${esc((pics[0]||gallery[0]).thumb)}" alt="">`:'<svg><use href="#sunI"/></svg>';
   for(const b of document.querySelectorAll('.pp,#prev,#nextb,#shuffle,#repeat'))b.disabled=!any;
 }
