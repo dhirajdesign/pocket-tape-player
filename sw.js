@@ -1,8 +1,9 @@
 // Keeps the app itself on the device so it opens with no internet.
 // Songs are not stored here. They live in the browser's IndexedDB.
 // Change VERSION whenever any file below changes, so installed copies update.
-const VERSION = 'tape-5';
-const FILES = ['./', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png',
+importScripts('swami/gallery.js');
+const VERSION = 'tape-6';
+const FILES = ['./','swami/gallery.js',...SWAMI_PHOTOS.map(p=>p.src), 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png',
   'instrument-sans-latin-400-normal.woff2', 'instrument-sans-latin-500-normal.woff2', 'instrument-sans-latin-600-normal.woff2'];
 
 self.addEventListener('install', e => e.waitUntil(

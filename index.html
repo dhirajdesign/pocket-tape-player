@@ -395,6 +395,7 @@ function readTags(buf,name){
   }
 }
 </script>
+<script src="swami/gallery.js"></script>
 <script>
 {
 const $=i=>document.getElementById(i),au=$('au'),esc=s=>String(s).replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`);
@@ -424,18 +425,42 @@ let songs=[],cur=null,queue=[],shuffle=pref.get('shuffle',false),repeat=pref.get
 $('sort').value=pref.get('sort','added');
 const byId=id=>songs.find(s=>s.id===id);
 
-const wide=matchMedia('(min-width:820px)'),sai=()=>theme==='sai',made=(id,n)=>sai()?picFor(id)?.thumb||Paint.lamp(id,n||116):n?Paint.poster(id,n,n):Paint.poster(id),art=s=>sai()&&picks[s.id]&&pics.length?made(s.id):s.art||made(s.id);
+const wide=matchMedia('(min-width:820px)'),sai=()=>theme==='sai',made=(id,n)=>sai()?picFor(id)?.thumb||Paint.lamp(id,n||116):n?Paint.poster(id,n,n):Paint.poster(id),art=s=>sai()&&picks[s.id]&&hasPhotos()?made(s.id):s.art||made(s.id);
 // ---- moods. A song's mood is guessed from its title and genre until one is chosen. Photos carry a mood too.
 // pace: seconds before the next photo. fade: seconds to melt from one to the next.
-const MOODS=[{id:'med',name:'Meditative',about:'Mantras and chants',pace:50,fade:4},{id:'live',name:'Lively',about:'Bhajans and upbeat songs',pace:14,fade:1.2},{id:'love',name:'Loving',about:'Gentle songs of devotion',pace:32,fade:3},{id:'fest',name:'Festive',about:'Aarti and celebrations',pace:18,fade:1.6}];
+const MOODS=[{id:'med',name:'Meditative',about:'Mantras and chants',pace:26,fade:4},{id:'live',name:'Lively',about:'Bhajans and upbeat songs',pace:14,fade:1.2},{id:'love',name:'Loving',about:'Gentle songs of devotion',pace:32,fade:3},{id:'fest',name:'Festive',about:'Aarti and celebrations',pace:18,fade:1.6}];
 const moods=()=>[...MOODS,...mine],moodName=id=>moods().find(m=>m.id===id)?.name||'';
-const CLUES=[['med',/ga[iy]a?t[h]?r[iy]|mantra|\bchant|\bom\b|omkar|\baum\b|shant[h]?i|dhyan|meditat|st[h]?ot[h]?ra|suktam|sahasranam|suprabhat|\bved(a|as|ic)\b|ashtakam|ambient|new age|relax/],['fest',/a+rt[h]?i\b|arat[h]?i|birthday|jayant[h]?i|christmas|diwali|deepavali|navarat|p[ou]+rnima|shivarat|\bholi\b|festiv/],['live',/bhajan|k[ie]+rtan|\bbolo\b|\bjai\b|\bjaya\b|govinda|gopala|ganesh|\bhare\b|radhe|\brama?\b|krishna|\bshiva|dance|upbeat|\bpop\b/],['love',/\bprem|\blove|lullaby|\bamma\b|\bmaa\b|mother|ballad|acoustic/]];
-const guess=s=>{const t=`${s.title} ${s.genre||''} ${s.album||''}`.toLowerCase();return CLUES.find(c=>c[1].test(t))?.[0]||''};
+const CLUES=[['med',/ga+[iy]a?th?r[iy]|mantra|\bchant|\bom\b|omkar|\baum\b|shant[h]?i|dhyan|meditat|st[h]?ot[h]?ra|suktam|sahasranam|suprabhat|\bved(a|as|ic)\b|ashtakam|ambient|new age|relax/],['fest',/a+rt[h]?i\b|arat[h]?i|birthday|jayant[h]?i|christmas|diwali|deepavali|navarat|p[ou]+rnima|shivarat|\bholi\b|festiv/],['live',/bha+ja+n|baha?jan|k[ie]+rtan|\bbolo\b|\bjai\b|\bjaya\b|govinda|gopala|ganesh|\bhare\b|radhe|\brama?\b|krishna|\bshiva|dance|upbeat|\bpop\b/],['love',/\bprem|\blove|lullaby|\bamma\b|\bmaa\b|mother|ballad|acoustic/]];
+const guess=s=>{
+  // A track title is more specific than a compilation album or genre.
+  for(const t of [s.title,s.genre,s.album]){
+    const m=CLUES.find(c=>c[1].test(String(t||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'')));
+    if(m)return m[0];
+  }
+  return '';
+};
 const moodOf=s=>!s?'':s.mood!==undefined&&(s.mood===''||moodName(s.mood))?s.mood:guess(s);
 const moodAt=id=>id?.startsWith('mood')&&moodName(id.slice(4))?id.slice(4):moodOf(byId(id));
-function poolOf(id){const m=moodAt(id),a=m?pics.filter(p=>p.mood===m):[];if(a.length)return a;const b=pics.filter(p=>!p.mood);return b.length?b:pics}
-function picFor(id){if(!pics.length)return null;const own=picks[id]&&pics.find(p=>p.id===picks[id]);if(own)return own;const l=poolOf(id);return l[Paint.hash(id)%l.length]}
-let theme=pref.get('theme','rothko');
+// Bundled photos never enter IndexedDB. Only personal imports can be edited or removed.
+const gallery=typeof SWAMI_PHOTOS==='undefined'?[]:SWAMI_PHOTOS;
+let includeGallery=pref.get('includeGallery',true);
+const libraryPhotos=()=>includeGallery?pics.concat(gallery):pics;
+const hasPhotos=()=>pics.length>0||(includeGallery&&gallery.length>0);
+function poolOf(id){
+  const all=libraryPhotos(),m=moodAt(id);
+  const matching=m?all.filter(p=>p.mood===m):[];
+  if(matching.length)return matching;
+  const any=pics.filter(p=>!p.mood);
+  return any.length?any:all;
+}
+function picFor(id){
+  if(!hasPhotos())return null;
+  const own=picks[id]&&libraryPhotos().find(p=>p.id===picks[id]);
+  if(own)return own;
+  const l=poolOf(id);
+  return l[Paint.hash(id)%l.length];
+}
+let theme=pref.get('theme','sai');
 
 // ---- paint the room
 for(const e of document.querySelectorAll('.weave'))e.style.backgroundImage=`url(${Paint.weave()})`;
@@ -459,14 +484,15 @@ function fit(L){const im=L.querySelector('img'),w=im.naturalWidth,h=im.naturalHe
   const k=Math.min(W/w,(sky+70)/h),x=w*k,y=h*k,top=Math.max(0,(sky+20-y)/2),v=top>1?'transparent,#000 9%':'#000,#000',q=x<W-1?'linear-gradient(90deg,transparent,#000 7%,#000 93%,transparent)':'linear-gradient(#000,#000)',mask=`linear-gradient(${v},#000 84%,transparent),${q}`;
   im.style.cssText=`width:${x}px;height:${y}px;left:${(W-x)/2}px;top:${top}px;-webkit-mask-image:${mask};mask-image:${mask};-webkit-mask-composite:source-in;mask-composite:intersect`}
 async function hangPhoto(p,quick){const me=++stageJob;flipped=Date.now();if(showing===p.id)return;let u='';
-  try{const b=p.canvas?await new Promise(r=>p.canvas.toBlob(r,'image/jpeg',.94)):new Blob([(await getData(p.id)).buf],{type:'image/jpeg'});u=URL.createObjectURL(b)}catch{u=p.thumb||''}
-  const L=[$('phA'),$('phB')][side^1],O=[$('phA'),$('phB')][side],im=new Image();im.alt='';im.src=u;try{await im.decode()}catch{}
+  if(p.src)u=p.src;
+  else try{const b=p.canvas?await new Promise(r=>p.canvas.toBlob(r,'image/jpeg',.94)):new Blob([(await getData(p.id)).buf],{type:'image/jpeg'});u=URL.createObjectURL(b)}catch{u=p.thumb||''}
+  const L=[$('phA'),$('phB')][side^1],O=[$('phA'),$('phB')][side],im=new Image();im.alt='';im.src=u;try{await im.decode()}catch{if(p.src)im.src=p.thumb}
   if(me!==stageJob)return URL.revokeObjectURL(u);
   const old=L.querySelector('img');URL.revokeObjectURL(old.src);old.replaceWith(im);L.querySelector('.bk').style.backgroundImage=`url(${p.tiny})`;L.style.setProperty('--f',p.fade);fit(L);
   const m=moods().find(x=>x.id===moodOf(cur));$('stage').style.setProperty('--fd',(quick?.7:m?.fade||2)+'s');
   L.classList.add('on');O.classList.remove('on');side^=1;showing=p.id;$('np').style.setProperty('--acc',p.acc)}
 function flip(d,quick){const l=poolOf(cur?.id);if(l.length<2)return;const i=l.findIndex(p=>p.id===showing);hangPhoto(l[(i+d+l.length)%l.length],quick)}
-setInterval(()=>{if(!sai()||!slides||document.hidden||!real||au.paused||!cur||picks[cur.id]||!(wide.matches||document.body.classList.contains('np'))||document.querySelector('dialog[open]')||matchMedia('(prefers-reduced-motion:reduce)').matches)return;
+setInterval(()=>{if(!sai()||!slides||document.hidden||!real||au.paused||!cur||libraryPhotos().some(p=>p.id===picks[cur.id])||!(wide.matches||document.body.classList.contains('np'))||document.querySelector('dialog[open]')||matchMedia('(prefers-reduced-motion:reduce)').matches)return;
   if(Date.now()-flipped>(moods().find(m=>m.id===moodOf(cur))?.pace||28)*1000)flip(1)},1000);
 function bare(on){document.body.classList.toggle('bare',on);for(const e of[$('grab'),document.querySelector('.pane')])e.inert=on}
 let painted='';
@@ -494,7 +520,7 @@ function albums(){const m=new Map();for(const s of songs)if(s.album?.trim()){con
 function find(v){if(!v)return null;if(v.kind==='album')return albums().find(a=>a.key===v.key)||null;
   if(v.kind==='mood')return moodName(v.key)?{kind:'mood',key:v.key,name:moodName(v.key),songs:songs.filter(s=>moodOf(s)===v.key).sort((a,b)=>a.title.localeCompare(b.title,undefined,{numeric:true}))}:null;
   const l=lists.find(x=>x.id===v.key);return l&&{kind:'playlist',key:l.id,name:l.name,songs:l.songs.map(byId).filter(Boolean)}}
-const cover=c=>c.kind==='mood'?made('mood'+c.key,200):sai()&&pics.length&&picks[c.kind==='album'?'album'+c.key:c.key]?made(c.kind==='album'?'album'+c.key:c.key,200):c.kind==='album'?c.songs.find(s=>s.art)?.art||made('album'+c.key,sai()?200:160):c.songs.length===1||!c.songs.some(s=>s.art)?made(c.key,sai()?200:160):c.songs.find(s=>s.art).art;
+const cover=c=>c.kind==='mood'?made('mood'+c.key,200):sai()&&hasPhotos()&&picks[c.kind==='album'?'album'+c.key:c.key]?made(c.kind==='album'?'album'+c.key:c.key,200):c.kind==='album'?c.songs.find(s=>s.art)?.art||made('album'+c.key,sai()?200:160):c.songs.length===1||!c.songs.some(s=>s.art)?made(c.key,sai()?200:160):c.songs.find(s=>s.art).art;
 const rowHtml=s=>`<li data-id="${esc(s.id)}" class="${s===cur?'cur':''}"><button class="row"${s===cur?' aria-current="true"':''}><img src="${esc(art(s))}" alt=""><span><strong>${esc(s.title)}</strong><small>${esc(s.artist||'Unknown artist')}</small></span></button><button class="ic dots" aria-label="Options for ${esc(s.title)}"><svg><use href="#more"/></svg></button></li>`;
 function draw(){
   const any=songs.length>0,c=find(view);if(view&&!c)view=null;const t=any||lists.length?tab:'songs',grid=!c&&t!=='songs';
@@ -512,7 +538,7 @@ function draw(){
   const e=$('blank');e.hidden=!grid||!!cs.length;
   if(!e.hidden){const a=t==='albums';e.children[0].textContent=a?'No albums yet':'No playlists yet';e.children[1].textContent=a?'Songs that carry album info group themselves here. You can also make your own.':'Mix songs in any order you like. A song can be in more than one playlist.';e.children[2].textContent=a?'New album':'New playlist'}
   $('list').innerHTML=l.map(rowHtml).join('');$('none').hidden=!none;$('none').textContent=none;$('foot').textContent=foot;
-  const tb=$('themeB');tb.innerHTML=sai()&&pics.length?`<img src="${esc(pics[0].thumb)}" alt="">`:'<svg><use href="#sunI"/></svg>';
+  const tb=$('themeB');tb.innerHTML=sai()&&hasPhotos()?`<img src="${esc((pics[0]||gallery[0]).thumb)}" alt="">`:'<svg><use href="#sunI"/></svg>';
   for(const b of document.querySelectorAll('.pp,#prev,#nextb,#shuffle,#repeat'))b.disabled=!any;
 }
 const spot=()=>view?view.kind+view.key:tab;
@@ -545,7 +571,7 @@ function btn(){
 function sheet(open){
   if(open&&!cur)return;bare(false);const was=document.body.classList.contains('np');document.body.classList.toggle('np',!!open);$('np').style.transform='';
   $('np').inert=!open&&!wide.matches;$('lib').inert=!!open&&!wide.matches;
-  if(open&&!was&&sai()&&pics.length&&!pref.get('hint',false)){pref.set('hint',true);toast('Tap the photo to hide the controls. Swipe sideways for the next one.')}
+  if(open&&!was&&sai()&&hasPhotos()&&!pref.get('hint',false)){pref.set('hint',true);toast('Tap the photo to hide the controls. Swipe sideways for the next one.')}
   if(open&&!was)$('close').focus({preventScroll:true});else if(!open&&was&&cur)$('open').focus({preventScroll:true});
 }
 wide.onchange=()=>sheet(false);
@@ -650,7 +676,7 @@ function label(s){
   if(!ms)return;const his=sai()&&picFor(s.id),key=theme+s.id+(s.art?.length||0)+(his?.id||'');
   if(artOf!==key){artOf=key;const old=artUrl,[h,b]=(his?his.thumb:s.art||made(s.id,400)).split(','),n=atob(b),u=new Uint8Array(n.length);for(let i=0;i<n.length;i++)u[i]=n.charCodeAt(i);
     artUrl=URL.createObjectURL(new Blob([u],{type:'image/jpeg'}));if(old)setTimeout(()=>URL.revokeObjectURL(old),4000)}
-  try{ms.metadata=new MediaMetadata({title:s.title,artist:s.artist,album:s.album,artwork:[{src:artUrl,sizes:'400x400',type:'image/jpeg'}]})}catch{}
+  try{ms.metadata=new MediaMetadata({title:s.title,artist:s.artist,album:s.album,artwork:[{src:artUrl,sizes:his?.src?'200x200':'400x400',type:'image/jpeg'}]})}catch{}
 }
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){face();clock();btn()}});
 try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch{}
@@ -744,11 +770,11 @@ function moodMenu(l,title){const now=new Set(l.map(moodOf)),one=now.size===1?[..
 async function newMood(){const n=await ask('New mood','','Create');if(!n)return;const old=moods().find(m=>slug(m.name)===slug(n));if(old)return old.id;const m={id:'x'+Date.now().toString(36),name:n,pace:28,fade:2};mine.push(m);await saveMeta();draw();return m.id}
 const ownPhoto=(id,title)=>async()=>{const x=await shots(title,picks[id]||'');if(x===null)return;if(x)picks[id]=x;else delete picks[id];stageKey='';await saveMeta();draw();face()};
 function songMenu(s,c){if(c?.kind==='mood')c=null;const ids=c?.songs.map(x=>x.id),i=ids?.indexOf(s.id),move=to=>()=>{ids.splice(i,1);ids.splice(to,0,s.id);return order(c,ids)};
-  return menu(s.title,s.artist||'Unknown artist',[['Add to playlist',()=>addTo(s)],[`Mood: ${moodName(moodOf(s))||'none'}`,()=>moodMenu([s])],sai()&&pics.length&&['Choose its photo',ownPhoto(s.id,`Photo for ${s.title}`)],[s.fav?'Remove favorite':'Favorite',()=>{s.fav=!s.fav;keep(s)}],
+  return menu(s.title,s.artist||'Unknown artist',[['Add to playlist',()=>addTo(s)],[`Mood: ${moodName(moodOf(s))||'none'}`,()=>moodMenu([s])],sai()&&hasPhotos()&&['Choose its photo',ownPhoto(s.id,`Photo for ${s.title}`)],[s.fav?'Remove favorite':'Favorite',()=>{s.fav=!s.fav;keep(s)}],
     c&&i>0&&['Move up',move(i-1)],c&&i<ids.length-1&&['Move down',move(i+1)],c&&i>1&&['Move to top',move(0)],
     c&&[c.kind==='album'?'Take out of this album':'Take out of this playlist',()=>{ids.splice(i,1);if(c.kind==='album'){s.album='';s.track=0;return saveAll([s]).then(changed)}return order(c,ids)}],
     ['Edit details',()=>edit(s)],['Remove from Tape',()=>remove(s)]])}
-function collMenu(){const c=find(view);if(!c)return;const al=c.kind==='album',shot=sai()&&pics.length&&['Choose cover photo',ownPhoto(c.kind==='mood'?'mood'+c.key:al?'album'+c.key:c.key,`Cover for ${c.name}`)];
+function collMenu(){const c=find(view);if(!c)return;const al=c.kind==='album',shot=sai()&&hasPhotos()&&['Choose cover photo',ownPhoto(c.kind==='mood'?'mood'+c.key:al?'album'+c.key:c.key,`Cover for ${c.name}`)];
   if(c.kind==='mood'){const own=mine.find(m=>m.id===c.key);return menu(c.name,count(c.songs.length),[['Choose songs',choose],shot,own&&['Rename',async()=>{const n=await ask('Rename',c.name,'Save');if(n){own.name=n;await saveMeta();changed()}}],own&&['Delete mood',async()=>{mine=mine.filter(m=>m!==own);await saveMeta();show_(null);changed();toast(`Deleted ${own.name}. The songs are still here.`,()=>{mine.push(own);saveMeta();changed()})}]])}
   return menu(c.name,count(c.songs.length),[['Choose songs',choose],c.songs.length&&['Set mood for every song',()=>moodMenu(c.songs,`Mood for ${c.name}`)],shot,['Rename',async()=>{const n=await ask('Rename',c.name,'Save');if(!n)return;
     if(al){for(const s of c.songs)s.album=n;await saveAll(c.songs);if(from?.key===c.key&&from.kind==='album'){from.key=slug(n);pref.set('from',from)}view={kind:'album',key:slug(n)}}else{lists.find(l=>l.id===c.key).name=n;await saveMeta()}changed()}],
@@ -765,11 +791,14 @@ $('addC').onclick=$('blank').lastElementChild.onclick=()=>make(tab==='albums'?'a
 function setTheme(t){theme=t;pref.set('theme',t);painted=stageKey='';bare(false);artOf='';room();draw();face()}
 let batch='';
 function addPhotos(){return menu('What mood are these photos?','Songs with the same mood will show them. Add one mood at a time.',[...moods().map(m=>[m.name,()=>{batch=m.id;$('pics').click()},false,true]),['Any mood',()=>{batch='';$('pics').click()},false,true]])}
-function themes(){return menu('Theme','',[['Color fields',()=>setTheme('rothko'),!sai()],['Sathya Sai Baba',()=>{setTheme('sai');if(!pics.length)return addPhotos()},sai()],
+function themes(){return menu('Theme','',[['Color fields',()=>setTheme('rothko'),!sai()],['Sathya Sai Baba',()=>{setTheme('sai');if(!hasPhotos())return addPhotos()},sai()],
   sai()&&['Add photos of Swami',addPhotos],sai()&&pics.length&&[`Your photos (${pics.length})`,album],
-  sai()&&pics.length>1&&['Change photos while playing',()=>{slides=!slides;pref.set('slides',slides);flipped=Date.now();toast(slides?'Photos will change as the music plays.':'Photos will stay put.')},slides]])}
+  sai()&&gallery.length&&['Include built-in photos ('+gallery.length+')',()=>{
+    includeGallery=!includeGallery;pref.set('includeGallery',includeGallery);stageKey='';draw();face();
+  },includeGallery],
+  sai()&&libraryPhotos().length>1&&['Change photos while playing',()=>{slides=!slides;pref.set('slides',slides);flipped=Date.now();toast(slides?'Photos will change as the music plays.':'Photos will stay put.')},slides]])}
 // The photo grid. With a choice to make it answers a photo's id, '' for automatic, or null.
-const tiles=(sel)=>pics.map(p=>`<li><button data-id="${esc(p.id)}"${sel!==undefined?` aria-pressed="${p.id===sel}"`:''}><img src="${esc(p.thumb)}" alt="Photo"><span>${esc(moodName(p.mood)||'Any mood')}</span></button></li>`).join('');
+const tiles=(sel)=>(sel===undefined?pics:libraryPhotos()).map(p=>`<li><button data-id="${esc(p.id)}"${sel!==undefined?` aria-pressed="${p.id===sel}"`:''}><img src="${esc(p.thumb)}" alt="Photo"><span>${esc(moodName(p.mood)||'Any mood')}</span></button></li>`).join('');
 const shots=(title,sel)=>wait($('shots'),end=>{$('sH').textContent=title;$('sP').textContent='Automatic picks one that matches the mood.';$('sA').textContent='Automatic';$('sC').textContent='Cancel';$('sA').onclick=()=>end('');$('sC').onclick=()=>end(null);$('sL').innerHTML=tiles(sel);$('sL').onclick=e=>{const b=e.target.closest('button');if(b)end(b.dataset.id)}});
 function album(){return wait($('shots'),end=>{
   const fill=()=>{$('sL').innerHTML=tiles();$('sP').textContent=pics.length?'Tap a photo to change its mood or remove it.':'No photos left. Close this and add some.'};$('sH').textContent='Your photos';$('sA').textContent='Remove all';$('sC').textContent='Done';$('sC').onclick=()=>end(null);
