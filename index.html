@@ -499,7 +499,7 @@ async function hangPhoto(p,quick){const me=++stageJob;if(showing===p.id)return;l
   L.classList.add('on');O.classList.remove('on');side^=1;showing=p.id;$('np').style.setProperty('--acc',p.acc)}
 // The lock screen and player follow one selection. Hidden pages may stop running timers,
 // so use the audio timeline and catch up in one step after delayed media events.
-const photoTime=()=>real?(pendingSeek?.t??au.currentTime??0):0;
+const photoTime=()=>real?(pendingSeek?.t??position()??0):0;
 const reduceMotion=matchMedia('(prefers-reduced-motion:reduce)');
 function selectPhoto(p,quick=false){
   activePhoto=p;
@@ -595,7 +595,7 @@ function face(){
 }
 function clock(){
   if(drag)return;
-  const d=long(),t=real?(pendingSeek?.t??au.currentTime):0,p=d?Math.min(1,t/d):0;
+  const d=long(),t=real?(pendingSeek?.t??position()):0,p=d?Math.min(1,t/d):0;
   show(p);
 
   $('end').textContent=fmt(d);
@@ -631,8 +631,54 @@ function modes(){
 }
 
 // ---- playback
-let sourceBlob=null;
-const makeBlob=async id=>{const d=await getData(id);if(!d)throw new Error('missing');return new Blob([d.buf],{type:d.type})};
+let sourceBlob=null,frames=null,baseTime=0;
+const position=()=>baseTime+au.currentTime;
+// Long MP3s can report a successful seek even when the decoder reads the wrong
+// bytes. Index complete Layer III frames once in memory. Leave unknown files alone.
+function mp3Index(buf){
+  const a=new Uint8Array(buf);
+  let i=0;
+  if(a[0]===73&&a[1]===68&&a[2]===51){
+    i=10+(a[6]<<21)+(a[7]<<14)+(a[8]<<7)+a[9]+(a[5]&16?10:0);
+  }
+  const rates=[44100,48000,32000],br1=[0,32,40,48,56,64,80,96,112,128,160,192,224,256,320];
+  const br2=[0,8,16,24,32,40,48,56,64,80,96,112,128,144,160];
+  const offsets=[];
+  let seconds=0;
+  while(i+4<=a.length){
+    const v=(a[i+1]>>3)&3;
+    if(a[i]!==255||(a[i+1]&230)!==226||v===1)break;
+    const rate=rates[(a[i+2]>>2)&3]/(v===3?1:v===2?2:4);
+    const kbps=(v===3?br1:br2)[a[i+2]>>4];
+    if(!rate||!kbps)break;
+    const step=(v===3?1152:576)/rate;
+    if(seconds&&seconds!==step)return null;
+    seconds=step;
+    const size=Math.floor((v===3?144000:72000)*kbps/rate)+((a[i+2]>>1)&1);
+    if(i+size>a.length)break;
+    offsets.push(i);i+=size;
+  }
+  // Require a continuous stream. Allow an ID3v1 tag or one truncated final frame.
+  const duration=offsets.length*seconds;
+  if(duration<600||a.length-i>2048)return null;
+  return {offsets:Uint32Array.from(offsets),seconds,duration};
+}
+async function makeBlob(id){
+  const d=await getData(id);if(!d)throw new Error('missing');
+  return {blob:new Blob([d.buf],{type:d.type}),index:d.type==='audio/mpeg'?mp3Index(d.buf):null};
+}
+// Only the playback URL changes. The complete original stays in IndexedDB.
+function openPart(t){
+  const old=url;
+  let part=sourceBlob;baseTime=0;
+  if(frames&&t>.1){
+    const n=Math.min(frames.offsets.length-1,Math.floor(t/frames.seconds));
+    baseTime=n*frames.seconds;
+    part=sourceBlob.slice(frames.offsets[n],sourceBlob.size,sourceBlob.type);
+  }
+  url=URL.createObjectURL(part);au.src=url;
+  if(old)setTimeout(()=>URL.revokeObjectURL(old),1500);
+}
 function mix(ids,first){const a=ids.filter(i=>i!==first);for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return first?[first,...a]:a}
 function setQueue(){const c=find(from);if(from&&!c){from=null;pref.set('from',null)}const ids=(c?c.songs:shown()).map(s=>s.id),all=cur&&!ids.includes(cur.id)?[cur.id,...ids]:ids;const n=queue.length>1;queue=shuffle?mix(all,cur?.id):all;if(n!==queue.length>1){armed=false;if(real&&!au.paused)arm()}modes();prep()}
 function peek(step){const i=queue.indexOf(cur?.id)+step;if(i>=0&&i<queue.length)return queue[i];return repeat===1&&queue.length?queue[(i+queue.length)%queue.length]:null}
@@ -659,10 +705,11 @@ function cancelSeek(){
 function confirmSeek(){
   const q=pendingSeek;
   if(!q||q.failed||!au.readyState||au.seeking||moving||drag)return false;
-  const now=au.currentTime;
+  const now=position();
+  if(au.readyState<2||au.error||au.currentSrc!==url)return false;
   // Events may be delayed while the screen is locked and playback continues.
   const elapsed=q.sent&&!au.paused?(performance.now()-q.sent)/1000:0;
-  if(Math.abs(now-q.t)>.8&&Math.abs(now-q.t-elapsed)>.8)return false;
+  if(!frames&&Math.abs(now-q.t)>.8&&Math.abs(now-q.t-elapsed)>.8)return false;
   cancelSeek();lastT=now;lastSave=Date.now();pref.set('at',now);
   clock();place();return true;
 }
@@ -670,21 +717,22 @@ function trySeek(q){
   if(q!==pendingSeek||q.failed||moving||drag||confirmSeek())return;
   clearTimeout(seekCheck);
   const age=performance.now()-q.start;
+  if(frames&&!au.error&&age<3500){
+    seekCheck=setTimeout(()=>trySeek(q),200);return;
+  }
   // Metadata can arrive before any part of a local file is seekable.
   const ranges=au.seekable;
   let ready=false;
   for(let i=0;i<ranges.length;i++)if(q.t>=ranges.start(i)&&q.t<=ranges.end(i)){ready=true;break}
-  if((!au.readyState&&age<8000)||(au.seeking&&age<3000)||(!ready&&age<900)){
+  if(!frames&&!au.error&&((!au.readyState&&age<8000)||(au.seeking&&age<3000)||(!ready&&age<900))){
     seekCheck=setTimeout(()=>trySeek(q),180);return;
   }
-  if(q.tries>=2||au.seeking||!au.readyState){
+  if(frames||q.tries>=2||au.seeking||!au.readyState||au.error){
     if(!q.reloaded){
       // Reset a stuck decoder once, keeping the same local file and play/pause state.
-      const playing=!au.paused;
-      q.reloaded=true;q.tries=0;q.sent=0;q.start=performance.now();
-      const old=url;
-      url=URL.createObjectURL(sourceBlob);au.src=url;
-      URL.revokeObjectURL(old);
+      const playing=q.playing??!au.paused;
+      q.reloaded=true;q.tries=0;q.start=performance.now();
+      q.sent=performance.now();openPart(q.t);
       if(playing)playAudio();
       seekCheck=setTimeout(()=>trySeek(q),300);return;
     }
@@ -706,10 +754,16 @@ function jump(t,preview=false){
   t=Math.max(0,d?Math.min(t,Math.max(0,d-.15)):t);
   seekAt=Date.now();
   if(preview){
-    if(au.readyState&&!au.seeking)try{au.currentTime=t}catch{}
+    if(!frames&&au.readyState&&!au.seeking)try{au.currentTime=t}catch{}
     return;
   }
-  pendingSeek={t,tries:0,start:performance.now()};
+  pendingSeek={t,tries:0,start:performance.now(),playing:!au.paused};
+  if(frames){
+    // Commit once on release. Keep the same audio element for system controls.
+    const playing=!au.paused;
+    pendingSeek.sent=performance.now();openPart(t);
+    if(playing)playAudio();
+  }
   trySeek(pendingSeek);clock();place();
 }
 function seekReady(){
@@ -717,18 +771,18 @@ function seekReady(){
 }
 const stays=()=>repeat===2||(repeat===1&&queue.length<2);
 function finish(){
-  if(stays()){lastT=0;pref.set('at',0);return place()}
+  if(stays()){if(baseTime)return jump(0);lastT=0;pref.set('at',0);return place()}
   const id=peek(1);if(id)return load(id,true);
   au.pause();jump(0);pref.set('at',0);
 }
 // A decoder can go idle and report zero while paused. Keep the last real
 // position until it is restored. Explicit jumps to zero go through confirmSeek.
 function lostPosition(){
-  return au.paused&&!au.seeking&&au.currentTime<.5&&lastT>2;
+  return au.paused&&!au.seeking&&au.currentTime<.5&&lastT>baseTime+2;
 }
 function watch(){
-  if(!real||moving||pendingSeek||drag)return;const t=au.currentTime,d=long(),byHand=Date.now()-seekAt<700;
-  if(!byHand&&!au.paused&&t<1.5&&lastT-t>1&&lastT>d-3)return finish();
+  if(!real||moving||pendingSeek||drag)return;const t=position(),d=long(),byHand=Date.now()-seekAt<700;
+  if(!byHand&&!au.paused&&au.currentTime<1.5&&lastT-t>1&&lastT>d-3)return finish();
   if(!byHand&&!au.paused&&!stays()&&d>1&&d-t<=.15)return finish();
   if(!au.seeking)lastT=t;
 }
@@ -738,30 +792,32 @@ async function load(id,go,at=0){
   cur=s;moving=true;
   if(x)near.delete(id);
   else{try{x=await makeBlob(id)}catch{if(me===job){moving=false;toast(`Couldn’t open “${s.title}”. Add the file again.`);btn()}return}if(me!==job)return}
-  const old=url;sourceBlob=x;url=URL.createObjectURL(x);if(real&&!au.paused)au.pause();
-  real=true;lastT=at;seekAt=Date.now();au.loop=true;au.src=url;moving=false;
+  if(real&&!au.paused)au.pause();
+  sourceBlob=x.blob;frames=x.index;
+  real=true;lastT=at;seekAt=Date.now();au.loop=true;moving=false;
+  if(!at||!frames)openPart(0);
   if(at)jump(at);
   if(go)playAudio();
-  if(old)URL.revokeObjectURL(old);
   pref.set('last',id);pref.set('at',at);face();clock();btn();mark();prep();
 }
 function mark(){for(const li of $('list').children){const on=!!cur&&li.dataset.id===cur.id;li.classList.toggle('cur',on);on?li.firstElementChild.setAttribute('aria-current','true'):li.firstElementChild.removeAttribute('aria-current')}}
 function playAudio(){
+  if(pendingSeek)pendingSeek.playing=true;
   const id=job;
   unlocked=true;
   const attempt=au.play();
   btn();
   attempt.catch(e=>{
-    if(id!==job||e.name==='AbortError')return;
+    if(id!==job||e.name==='AbortError'||(pendingSeek&&au.error))return;
     btn();toast(e.name==='NotAllowedError'?'Tap play to resume.':'Playback stopped. Try playing this song again.');
   });
 }
-function pauseAudio(){au.pause();btn();place()}
+function pauseAudio(){if(pendingSeek)pendingSeek.playing=false;au.pause();btn();place()}
 function toggle(){
   if(!songs.length)return;
   if(!cur||!real){unlock();if(!cur){const l=shown();cur=l[shuffle?Math.random()*l.length|0:0]||songs[0]}setQueue();return load(cur.id,true)}
   if(!au.paused)return pauseAudio();
-  if(au.error)return load(cur.id,true,pref.get('at',0));
+  if(au.error)return load(cur.id,true,pendingSeek?.t??pref.get('at',0));
   if(pendingSeek?.failed)jump(pendingSeek.t);
   else if(!pendingSeek&&lostPosition())jump(lastT);
   playAudio();
@@ -771,22 +827,23 @@ function skip(step){
   if(!queue.length)setQueue();
   if(!real)return cur?load(cur.id,true):toggle();
   if(queue.length<2)return step10(null,step);
-  if(step<0&&au.currentTime>3)return jump(0);
+  if(step<0&&position()>3)return jump(0);
   const id=target(step);
   if(id)load(id,true);else jump(0);
 }
 au.addEventListener('ended',()=>{if(real&&!moving&&!pendingSeek){if(stays()){jump(0);playAudio()}else finish()}});
 au.addEventListener('seeking',watch);
 for(const e of['play','pause','playing'])au.addEventListener(e,btn);
-au.addEventListener('pause',()=>{if(real&&!moving&&au.paused){if(!drag&&!pendingSeek&&!au.seeking&&au.readyState&&!lostPosition())pref.set('at',au.currentTime);armed=false;place()}});
+au.addEventListener('pause',()=>{if(real&&!moving&&au.paused){if(!drag&&!pendingSeek&&!au.seeking&&au.readyState&&!lostPosition())pref.set('at',position());armed=false;place()}});
 au.addEventListener('playing',()=>{if(real){arm();place()}});
 au.addEventListener('loadedmetadata',()=>{if(!real||!cur)return;seekReady();
   rememberDuration();clock();place()});
 au.addEventListener('canplay',seekReady);
 au.addEventListener('seeked',()=>{if(real&&!moving&&!drag){
   if(pendingSeek&&!confirmSeek()){seekReady();return}
-  lastT=au.currentTime;followAudio();clock();place()}});
+  lastT=position();followAudio();clock();place()}});
 function rememberDuration(){
+  if(frames)return;
   if(cur&&Number.isFinite(au.duration)&&au.duration>0&&(!cur.dur||au.duration>cur.dur+Math.max(5,cur.dur*.1))){
     cur.dur=au.duration;saveSong(cur).catch(()=>{});draw();
   }
@@ -794,17 +851,20 @@ function rememberDuration(){
 au.addEventListener('durationchange',()=>{if(real&&!moving){rememberDuration();clock();place()}});
 au.addEventListener('timeupdate',()=>{if(!real||moving||drag||!au.readyState||au.seeking)return;
   if((pendingSeek&&!confirmSeek())||lostPosition())return;
-  watch();if(!au.paused)followAudio();clock();if(Date.now()-lastSave>5000&&!au.paused){lastSave=Date.now();pref.set('at',au.currentTime);place()}});
-au.addEventListener('error',()=>{if(real&&cur){btn();toast(`This device can’t play “${cur.title}”. MP3, M4A and WAV work best.`)}});
+  watch();if(!au.paused)followAudio();clock();if(Date.now()-lastSave>5000&&!au.paused){lastSave=Date.now();pref.set('at',position());place()}});
+au.addEventListener('error',()=>{
+  if(pendingSeek&&!pendingSeek.failed){if(au.error)trySeek(pendingSeek);return}
+  if(real&&cur){btn();toast(`This device can’t play “${cur.title}”. MP3, M4A and WAV work best.`)}});
 // ---- lock screen and Control Center
 const ms=navigator.mediaSession;let armed=false,artUrl='',artOf='';
 // A reopened file can temporarily report only the seconds already decoded.
 // Never clamp a seek to that fragment or mistake its edge for the end of the song.
 function long(){
+  if(frames)return frames.duration;
   const d=au.duration,known=cur?.dur||0;
   return Number.isFinite(d)&&d>0&&d>=known-2?d:known;
 }
-const step10=(d,way)=>jump((pendingSeek?.t??au.currentTime)+way*(d?.seekOffset||10));
+const step10=(d,way)=>jump((pendingSeek?.t??position())+way*(d?.seekOffset||10));
 // Keep both relative seeking and track navigation registered. The OS chooses which buttons to display.
 function arm(){
   if(!ms||armed||!real)return;
@@ -820,7 +880,7 @@ function arm(){
 }
 function place(){
   if(!ms?.setPositionState||!real||drag||!long())return;
-  try{ms.setPositionState({duration:long(),position:Math.max(0,Math.min(pendingSeek?.t??au.currentTime,long())),playbackRate:au.playbackRate||1})}catch{}
+  try{ms.setPositionState({duration:long(),position:Math.max(0,Math.min(pendingSeek?.t??position(),long())),playbackRate:au.playbackRate||1})}catch{}
 }
 // Build square lock-screen artwork from the photo itself. Keep only the current and
 // adjacent covers in memory. Personal photos never leave the device.
@@ -1079,7 +1139,7 @@ async function remove(s){
   if(s===cur){job++;cancelScrub();cancelSeek();au.pause();real=false;
     clearArtwork();if(ms){for(const action of ['play','pause','seekbackward','seekforward','seekto','previoustrack','nexttrack'])try{ms.setActionHandler(action,null)}catch{}
       try{ms.metadata=null;ms.playbackState='none';ms.setPositionState()}catch{}}
-    cur=null;au.removeAttribute('src');au.load();if(url)URL.revokeObjectURL(url);url='';sourceBlob=null;clock()}
+    cur=null;au.removeAttribute('src');au.load();if(url)URL.revokeObjectURL(url);url='';sourceBlob=frames=null;baseTime=0;clock()}
   prep();draw();face();btn();
   toast(`Removed “${s.title}”.`,async()=>{try{await saveSong(s,d);songs.push(s);if(cur)setQueue();draw();face()}catch{toast('Couldn’t bring it back. Add the file again.')}});
 }
